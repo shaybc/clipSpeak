@@ -6,12 +6,22 @@ internal sealed class SpeechService : IDisposable
 {
     private readonly object? _voice;
     private readonly Type? _voiceType;
+    private readonly object? _defaultVoice;
+    private readonly object? _hebrewVoice;
+    private readonly System.Windows.Forms.Timer _segmentTimer = new() { Interval = 30 };
+    private readonly Queue<(string Text, bool IsHebrew)> _pendingSegments = new();
     private bool _disposed;
 
     public SpeechService()
     {
+        _segmentTimer.Tick += (_, _) => ContinueSpeaking();
         _voiceType = Type.GetTypeFromProgID("SAPI.SpVoice");
         _voice = _voiceType is null ? null : Activator.CreateInstance(_voiceType);
+        if (IsAvailable)
+        {
+            _defaultVoice = _voiceType!.InvokeMember("Voice", BindingFlags.GetProperty, null, _voice, null);
+            _hebrewVoice = InstalledSpeechVoices.OpenHebrewVoice();
+        }
     }
 
     public bool IsAvailable => _voice is not null && _voiceType is not null;
@@ -23,17 +33,55 @@ internal sealed class SpeechService : IDisposable
             return;
         }
 
-        Invoke("Speak", text, (int)(SpeechVoiceSpeakFlags.Async | SpeechVoiceSpeakFlags.PurgeBeforeSpeak));
+        Stop();
+        var segments = SpeechLanguageSegmenter.Split(text).ToArray();
+        if (_hebrewVoice is null || !segments.Any(segment => segment.IsHebrew))
+        {
+            _voiceType!.InvokeMember("Voice", BindingFlags.SetProperty, null, _voice, new[] { _defaultVoice });
+            Invoke("Speak", text, (int)(SpeechVoiceSpeakFlags.Async | SpeechVoiceSpeakFlags.PurgeBeforeSpeak));
+            return;
+        }
+
+        foreach (var segment in segments)
+        {
+            _pendingSegments.Enqueue(segment);
+        }
+        SpeakNextSegment();
+        _segmentTimer.Start();
     }
 
     public void Stop()
     {
+        _segmentTimer.Stop();
+        _pendingSegments.Clear();
         if (!IsAvailable)
         {
             return;
         }
 
         Invoke("Speak", string.Empty, (int)(SpeechVoiceSpeakFlags.Async | SpeechVoiceSpeakFlags.PurgeBeforeSpeak));
+    }
+
+    private void ContinueSpeaking()
+    {
+        // Poll without blocking the UI; all COM access stays on the owning UI thread.
+        if ((bool)Invoke("WaitUntilDone", 0)!)
+        {
+            SpeakNextSegment();
+        }
+    }
+
+    private void SpeakNextSegment()
+    {
+        if (!_pendingSegments.TryDequeue(out var segment))
+        {
+            _segmentTimer.Stop();
+            return;
+        }
+
+        var voice = segment.IsHebrew ? _hebrewVoice : _defaultVoice;
+        _voiceType!.InvokeMember("Voice", BindingFlags.SetProperty, null, _voice, new[] { voice });
+        Invoke("Speak", segment.Text, (int)(SpeechVoiceSpeakFlags.Async | SpeechVoiceSpeakFlags.IsNotXml));
     }
 
     private object? Invoke(string methodName, params object[] args)
@@ -54,9 +102,18 @@ internal sealed class SpeechService : IDisposable
         }
 
         Stop();
+        _segmentTimer.Dispose();
         if (_voice is not null)
         {
             Marshal.FinalReleaseComObject(_voice);
+        }
+        if (_hebrewVoice is not null)
+        {
+            Marshal.FinalReleaseComObject(_hebrewVoice);
+        }
+        if (_defaultVoice is not null)
+        {
+            Marshal.FinalReleaseComObject(_defaultVoice);
         }
 
         _disposed = true;
@@ -67,5 +124,6 @@ internal sealed class SpeechService : IDisposable
 internal enum SpeechVoiceSpeakFlags
 {
     Async = 1,
-    PurgeBeforeSpeak = 2
+    PurgeBeforeSpeak = 2,
+    IsNotXml = 16
 }
