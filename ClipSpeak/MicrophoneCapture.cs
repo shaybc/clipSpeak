@@ -11,6 +11,7 @@ internal sealed class MicrophoneCapture : IDisposable
     private const int MaximumBytes = 16000 * 2 * 60 * 10;
     private readonly object _gate = new();
     private readonly MemoryStream _audio = new();
+    private readonly MicrophoneActivityDetector _activity = new();
     private readonly List<(IntPtr Header, IntPtr Data)> _buffers = [];
     private readonly AutoResetEvent _bufferReady = new(false);
     private readonly Queue<IntPtr> _pendingBuffers = new();
@@ -101,6 +102,7 @@ internal sealed class MicrophoneCapture : IDisposable
                 var bytes = new byte[header.BytesRecorded];
                 Marshal.Copy(header.Data, bytes, 0, bytes.Length);
                 _audio.Write(bytes);
+                _activity.Update(bytes, Environment.TickCount64);
             }
             if (_recording)
             {
@@ -112,6 +114,9 @@ internal sealed class MicrophoneCapture : IDisposable
 
     /// <summary>Reports a capture failure or recording limit without exposing audio.</summary>
     public string? Error { get { lock (_gate) return _error; } }
+
+    /// <summary>Reports recent microphone activity for the recording indicator.</summary>
+    public bool HasActivity { get { lock (_gate) return _activity.HasActivity; } }
 
     /// <summary>Copies captured PCM for a streaming reader without interrupting the device.</summary>
     public byte[] Snapshot(int startByte = 0)

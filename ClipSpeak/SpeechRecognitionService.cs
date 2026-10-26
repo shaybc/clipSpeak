@@ -19,6 +19,9 @@ internal sealed class SpeechRecognitionService : IDisposable
     /// <summary>Publishes committed text and a revisable draft on the UI thread.</summary>
     public event Action<DictationTranscriptUpdate>? TranscriptUpdated;
 
+    /// <summary>Reports microphone activity changes on the UI thread during capture.</summary>
+    public event Action<bool>? ActivityChanged;
+
     /// <summary>Enables incremental recognition for the next session.</summary>
     public bool Streaming { get; set; }
 
@@ -82,6 +85,7 @@ internal sealed class SpeechRecognitionService : IDisposable
                 {
                     var started = Environment.TickCount64;
                     PostState($"Listening ({engine?.RecognizerInfo.Culture.Name ?? "Whisper English"})");
+                    bool? previousActivity = null;
                     while (!stop.Task.IsCompleted)
                     {
                         await Task.WhenAny(stop.Task, Task.Delay(100, token));
@@ -90,6 +94,15 @@ internal sealed class SpeechRecognitionService : IDisposable
                         if (Environment.TickCount64 - started >= 600000)
                             throw new InvalidOperationException("Dictation reached the ten-minute limit. Start a shorter recording.");
                         if (capture.Error is { } error) throw new InvalidOperationException(error);
+                        var activity = capture.HasActivity;
+                        if (activity != previousActivity)
+                        {
+                            previousActivity = activity;
+                            _context?.Post(_ =>
+                            {
+                                if (!_disposed && sessionId == _sessionId) ActivityChanged?.Invoke(activity);
+                            }, null);
+                        }
                     }
                     using var audio = capture.Stop();
                     token.ThrowIfCancellationRequested();

@@ -37,6 +37,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _notifyIcon.Visible = true;
         _dictation.Initialize();
         _dictation.StateChanged += UpdateDictationStatus;
+        _dictation.ActivityChanged += active =>
+        {
+            if (_exiting || !_dictating || _dictationPill.State != DictationPillState.Listening) return;
+            _dictationPill.HasMicrophoneActivity = active;
+            _dictationPill.Invalidate();
+        };
         _dictation.TranscriptUpdated += update =>
         {
             if (!_exiting && _dictating && _showDictationPreview) _dictationPill.UpdateTranscript(update);
@@ -76,6 +82,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
         menu.Items.Add(MenuStyling.CreateItem("Read selected text", MenuIconKind.Speak, (_, _) => ReadSelectedTextAloud()));
         _dictationMenuItem = MenuStyling.CreateItem("Start dictation", MenuIconKind.Speak, (_, _) => ToggleDictation());
         menu.Items.Add(_dictationMenuItem);
+        var dismissTranscript = new ToolStripMenuItem("Dismiss transcript", null, (_, _) => _dictationPill.DismissPreview()) { Visible = false };
+        menu.Items.Add(dismissTranscript);
+        menu.Opening += (_, _) => dismissTranscript.Visible = _dictationPill.CanDismissPreview;
         menu.Items.Add(MenuStyling.CreateItem("Help", MenuIconKind.Help, (_, _) => ShowHelpDialog()));
         menu.Items.Add(MenuStyling.CreateItem("About", MenuIconKind.Info, (_, _) => ShowAboutDialog()));
         menu.Items.Add(new ToolStripSeparator());
