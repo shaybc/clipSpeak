@@ -18,9 +18,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly CancellationTokenSource _dictationShutdown = new();
     private ToolStripItem? _dictationMenuItem;
     private bool _dictating;
+    private bool _showDictationPreview;
     private bool _publishingDictation;
     private bool _exiting;
     private readonly DictationPillForm _dictationPill = new();
+    private readonly SemaphoreSlim _clipboardPublication = new(1, 1);
 
     public TrayApplicationContext()
     {
@@ -31,9 +33,24 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _selectedTextContextMenu = BuildSelectedTextContextMenu();
         _mouseMenu = new GlobalMouseMenu(ShowSelectedTextMouseMenu);
         _notifyIcon = BuildNotifyIcon();
+        _dictationPill.ContextMenuStrip = _notifyIcon.ContextMenuStrip;
         _notifyIcon.Visible = true;
         _dictation.Initialize();
         _dictation.StateChanged += UpdateDictationStatus;
+        _dictation.TranscriptUpdated += update =>
+        {
+            if (!_exiting && _dictating && _showDictationPreview) _dictationPill.UpdateTranscript(update);
+        };
+        _dictationPill.CopyTranscriptRequested += async text =>
+        {
+            try
+            {
+                var copied = await CopyDictationTextAsync(text);
+                if (!_exiting) ShowBalloon(copied ? "Transcript copied" : "Could not copy transcript",
+                    copied ? "Paste the text anywhere with Ctrl + V." : "The clipboard is busy. Please try again.");
+            }
+            catch (OperationCanceledException) when (_exiting) { }
+        };
         _dictationPill.StopRequested += (_, _) => ToggleDictation();
         _dictationPill.StartRequested += (_, _) => { if (!_dictating) ToggleDictation(); };
         _dictationPill.KeepVisibleWhenIdle = _settings.KeepDictationPillVisibleWhenIdle;
@@ -159,10 +176,32 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
 
         _dictating = true;
+        FocusedTextWriter? target = null;
+        var mode = _settings.DictationMode;
+        var streaming = mode is DictationMode.LivePreviewAndClipboard or DictationMode.LiveFocusedApplication;
+        var typing = mode is DictationMode.FocusedApplicationAtEnd or DictationMode.LiveFocusedApplication;
         try
         {
+            if (!Enum.IsDefined(mode)) throw new InvalidOperationException("Choose a valid dictation output mode in Configure.");
+            _showDictationPreview = mode == DictationMode.LivePreviewAndClipboard;
+            _dictationPill.BeginPreview(_showDictationPreview);
+            if (typing)
+            {
+                target = FocusedTextWriter.Capture();
+                target.Paused += message =>
+                {
+                    if (_exiting) return;
+                    _dictationPill.TypingPaused = true;
+                    _dictationPill.Invalidate();
+                    ShowBalloon("Dictation typing paused", message);
+                };
+            }
             _dictation.SaveDiagnosticAudio = _settings.SaveDictationAudioForTroubleshooting;
             _dictation.Backend = _settings.DictationBackend;
+            _dictation.Streaming = streaming;
+            _dictation.FinalizedChunkHandler = mode == DictationMode.LiveFocusedApplication
+                ? async chunk => { await target!.TryWriteChunkAsync(chunk, _dictationShutdown.Token); }
+                : null;
             var text = await _dictation.ListenAsync();
             if (_exiting) return;
             if (string.IsNullOrWhiteSpace(text))
@@ -172,15 +211,29 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 return;
             }
 
-            UpdateDictationStatus("Copying dictation");
-            // SelectedTextReader restores its temporary clipboard in a finally block.
-            // Its nested message pump may deliver recognition completion before then.
-            while (_readingSelectedText)
+            if (_showDictationPreview) _dictationPill.UpdateTranscript(new DictationTranscriptUpdate(text, ""));
+            if (typing)
             {
-                await Task.Delay(25, _dictationShutdown.Token);
+                if (mode == DictationMode.FocusedApplicationAtEnd)
+                    await target!.TryWriteChunkAsync(text, _dictationShutdown.Token);
+                if (_exiting) return;
+                if (target!.Error is { } error)
+                {
+                    _dictationPill.HoldPreview = true;
+                    _dictationPill.TypingPaused = true;
+                    _dictationPill.UpdateTranscript(new DictationTranscriptUpdate(text, ""));
+                    _dictationPill.ShowStatus(DictationPillState.Error);
+                    ShowBalloon("Text remains in the pill", AppendDiagnosticAudioNotice(error));
+                }
+                else
+                {
+                    _dictationPill.ShowStatus(DictationPillState.Inserted);
+                    ShowBalloon("Dictation inserted", AppendDiagnosticAudioNotice("The finalized text was sent to the original focused field."));
+                }
+                return;
             }
-            _publishingDictation = true;
-            var copied = await _clipboardWriter.TryWriteTextAsync(text, _dictationShutdown.Token);
+            UpdateDictationStatus("Copying dictation");
+            var copied = await CopyDictationTextAsync(text);
             if (_exiting) return;
             _dictationPill.ShowStatus(copied ? DictationPillState.Ready : DictationPillState.Error);
             ShowBalloon(copied ? "Dictation copied" : "Could not copy dictation",
@@ -191,6 +244,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         {
             if (!_exiting)
             {
+                if (typing && _dictationPill.HasTranscript) _dictationPill.HoldPreview = true;
                 _dictationPill.ShowStatus(DictationPillState.Error);
                 ShowBalloon("Dictation unavailable", AppendDiagnosticAudioNotice(ex is TimeoutException
                     ? "Recognition took too long. The clipboard was left unchanged. Try a shorter recording."
@@ -199,9 +253,27 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
         finally
         {
-            _publishingDictation = false;
+            _dictation.FinalizedChunkHandler = null;
+            target?.Dispose();
             _dictating = false;
             if (!_exiting) UpdateDictationStatus("ClipSpeak");
+        }
+    }
+
+    private async Task<bool> CopyDictationTextAsync(string text)
+    {
+        await _clipboardPublication.WaitAsync(_dictationShutdown.Token);
+        try
+        {
+            // Selection reading restores its temporary clipboard before publication.
+            while (_readingSelectedText) await Task.Delay(25, _dictationShutdown.Token);
+            _publishingDictation = true;
+            return await _clipboardWriter.TryWriteTextAsync(text, _dictationShutdown.Token);
+        }
+        finally
+        {
+            _publishingDictation = false;
+            _clipboardPublication.Release();
         }
     }
 

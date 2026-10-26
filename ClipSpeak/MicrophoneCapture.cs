@@ -113,6 +113,18 @@ internal sealed class MicrophoneCapture : IDisposable
     /// <summary>Reports a capture failure or recording limit without exposing audio.</summary>
     public string? Error { get { lock (_gate) return _error; } }
 
+    /// <summary>Copies captured PCM for a streaming reader without interrupting the device.</summary>
+    public byte[] Snapshot(int startByte = 0)
+    {
+        lock (_gate)
+        {
+            if (startByte < 0 || startByte > _audio.Length) throw new ArgumentOutOfRangeException(nameof(startByte));
+            var bytes = new byte[(int)_audio.Length - startByte];
+            Buffer.BlockCopy(_audio.GetBuffer(), startByte, bytes, 0, bytes.Length);
+            return bytes;
+        }
+    }
+
     /// <summary>Stops input and returns the captured PCM in memory.</summary>
     public MemoryStream Stop()
     {

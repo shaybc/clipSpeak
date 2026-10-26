@@ -16,6 +16,7 @@ internal sealed class AppSettings
     public SpeechRecognitionBackend DictationBackend { get; set; } = SpeechRecognitionBackend.WhisperCpp;
     public System.Drawing.Point? DictationPillPosition { get; set; }
     public bool KeepDictationPillVisibleWhenIdle { get; set; }
+    public DictationMode DictationMode { get; set; } = DictationMode.ClipboardAtEnd;
 
     public static string SettingsDirectory =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ClipSpeak");

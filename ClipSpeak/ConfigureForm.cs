@@ -11,6 +11,7 @@ internal sealed class ConfigureForm : Form
     private readonly CheckBox _saveDictationAudioCheckBox;
     private readonly ComboBox _dictationBackendBox;
     private readonly CheckBox _keepPillVisibleCheckBox;
+    private readonly ComboBox _dictationModeBox;
 
     public AppSettings Settings { get; private set; }
 
@@ -27,7 +28,8 @@ internal sealed class ConfigureForm : Form
             SaveDictationAudioForTroubleshooting = currentSettings.SaveDictationAudioForTroubleshooting,
             DictationBackend = currentSettings.DictationBackend,
             DictationPillPosition = currentSettings.DictationPillPosition,
-            KeepDictationPillVisibleWhenIdle = currentSettings.KeepDictationPillVisibleWhenIdle
+            KeepDictationPillVisibleWhenIdle = currentSettings.KeepDictationPillVisibleWhenIdle,
+            DictationMode = currentSettings.DictationMode
         };
 
         Text = "Configure ClipSpeak";
@@ -36,7 +38,7 @@ internal sealed class ConfigureForm : Form
         MinimizeBox = false;
         MaximizeBox = false;
         ShowInTaskbar = false;
-        ClientSize = new Size(440, 526);
+        ClientSize = new Size(440, 602);
 
         var readLabel = new Label
         {
@@ -158,11 +160,31 @@ internal sealed class ConfigureForm : Form
             Location = new Point(20, 408)
         };
 
+        var dictationModeLabel = new Label
+        {
+            Text = "Dictation output",
+            AutoSize = true,
+            Location = new Point(20, 444)
+        };
+        _dictationModeBox = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Location = new Point(20, 468),
+            Width = 390
+        };
+        _dictationModeBox.Items.AddRange([
+            "Clipboard at end",
+            "Live pill preview + clipboard at end",
+            "Focused application at end",
+            "Live finalized chunks into focused app"
+        ]);
+        _dictationModeBox.SelectedIndex = Math.Clamp((int)Settings.DictationMode, 0, 3);
+
         var saveButton = new Button
         {
             Text = "Save",
             DialogResult = DialogResult.OK,
-            Location = new Point(254, 482),
+            Location = new Point(254, 558),
             Size = new Size(75, 28)
         };
         saveButton.Click += (_, _) => SaveSettings();
@@ -171,7 +193,7 @@ internal sealed class ConfigureForm : Form
         {
             Text = "Cancel",
             DialogResult = DialogResult.Cancel,
-            Location = new Point(335, 482),
+            Location = new Point(335, 558),
             Size = new Size(75, 28)
         };
 
@@ -195,6 +217,8 @@ internal sealed class ConfigureForm : Form
             backendLabel,
             _dictationBackendBox,
             _keepPillVisibleCheckBox,
+            dictationModeLabel,
+            _dictationModeBox,
             saveButton,
             cancelButton
         ]);
@@ -235,7 +259,8 @@ internal sealed class ConfigureForm : Form
             SaveDictationAudioForTroubleshooting = _saveDictationAudioCheckBox.Checked,
             DictationBackend = _dictationBackendBox.SelectedIndex == 1 ? SpeechRecognitionBackend.WhisperCpp : SpeechRecognitionBackend.Windows,
             DictationPillPosition = Settings.DictationPillPosition,
-            KeepDictationPillVisibleWhenIdle = _keepPillVisibleCheckBox.Checked
+            KeepDictationPillVisibleWhenIdle = _keepPillVisibleCheckBox.Checked,
+            DictationMode = (DictationMode)_dictationModeBox.SelectedIndex
         };
     }
 }

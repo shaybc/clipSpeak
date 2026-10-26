@@ -16,6 +16,17 @@ internal sealed class SpeechRecognitionService : IDisposable
     /// <summary>Signals UI state changes; callbacks are raised on the calling UI thread.</summary>
     public event Action<string>? StateChanged;
 
+    /// <summary>Publishes committed text and a revisable draft on the UI thread.</summary>
+    public event Action<DictationTranscriptUpdate>? TranscriptUpdated;
+
+    /// <summary>Enables incremental recognition for the next session.</summary>
+    public bool Streaming { get; set; }
+
+    /// <summary>Receives each finalized chunk on the UI thread, before the session completes.</summary>
+    public Func<string, Task>? FinalizedChunkHandler { get; set; }
+
+    private int _sessionId;
+
     /// <summary>Gets whether a session is preparing, listening, or finishing.</summary>
     public bool IsActive => _stop is not null;
 
@@ -41,6 +52,9 @@ internal sealed class SpeechRecognitionService : IDisposable
         if (_disposed || IsActive) throw new InvalidOperationException("Dictation is already active or unavailable.");
         DiagnosticAudioNotice = null;
         var backend = Backend;
+        var streaming = Streaming;
+        var chunkHandler = FinalizedChunkHandler;
+        var sessionId = Interlocked.Increment(ref _sessionId);
         var stop = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _stop = stop;
         StateChanged?.Invoke("Starting dictation");
@@ -56,29 +70,54 @@ internal sealed class SpeechRecognitionService : IDisposable
                 token.ThrowIfCancellationRequested();
                 PlayCue(start: true);
                 capture.Start();
-                var started = Environment.TickCount64;
-                PostState($"Listening ({engine?.RecognizerInfo.Culture.Name ?? "Whisper English"})");
-                while (!stop.Task.IsCompleted)
+                using var liveCancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
+                var live = streaming ? new StreamingTranscriptionSession() : null;
+                Task<string> RecognizeChunk(MemoryStream chunk, CancellationToken cancellation) =>
+                    whisper is not null ? Task.FromResult(whisper.Recognize(chunk, cancellation)) : RecognizeAsync(engine!, chunk, cancellation);
+                var liveTask = live is null ? null : Task.Run(() => live.RunAsync(capture.Snapshot, RecognizeChunk,
+                    update => PostPreview(update, sessionId),
+                    chunk => chunkHandler is null ? Task.CompletedTask : DeliverChunkAsync(chunkHandler, chunk, sessionId, liveCancellation.Token),
+                    liveCancellation.Token));
+                try
                 {
-                    await Task.WhenAny(stop.Task, Task.Delay(100, token));
+                    var started = Environment.TickCount64;
+                    PostState($"Listening ({engine?.RecognizerInfo.Culture.Name ?? "Whisper English"})");
+                    while (!stop.Task.IsCompleted)
+                    {
+                        await Task.WhenAny(stop.Task, Task.Delay(100, token));
+                        token.ThrowIfCancellationRequested();
+                        if (liveTask?.IsFaulted == true) await liveTask;
+                        if (Environment.TickCount64 - started >= 600000)
+                            throw new InvalidOperationException("Dictation reached the ten-minute limit. Start a shorter recording.");
+                        if (capture.Error is { } error) throw new InvalidOperationException(error);
+                    }
+                    using var audio = capture.Stop();
                     token.ThrowIfCancellationRequested();
-                    if (Environment.TickCount64 - started >= 600000)
-                        throw new InvalidOperationException("Dictation reached the ten-minute limit. Start a shorter recording.");
-                    if (capture.Error is { } error) throw new InvalidOperationException(error);
+                    PlayCue(start: false);
+                    PostState("Finishing dictation");
+                    token.ThrowIfCancellationRequested();
+                    if (audio.Length == 0) return "";
+                    if (SaveDiagnosticAudio)
+                    {
+                        DiagnosticAudioNotice = DictationAudioDiagnostics.TrySave(audio, DictationAudioDiagnostics.RecordingPath, out var saveError)
+                            ? $"Diagnostic audio saved: {DictationAudioDiagnostics.RecordingPath}"
+                            : saveError;
+                    }
+                    if (live is not null)
+                    {
+                        live.Complete(audio.ToArray());
+                        return await liveTask!.WaitAsync(backend == SpeechRecognitionBackend.Windows ? TimeSpan.FromMinutes(1) : TimeSpan.FromMinutes(5), token);
+                    }
+                    return await RecognizeChunk(audio, token);
                 }
-                using var audio = capture.Stop();
-                token.ThrowIfCancellationRequested();
-                PlayCue(start: false);
-                PostState("Finishing dictation");
-                token.ThrowIfCancellationRequested();
-                if (audio.Length == 0) return "";
-                if (SaveDiagnosticAudio)
+                finally
                 {
-                    DiagnosticAudioNotice = DictationAudioDiagnostics.TrySave(audio, DictationAudioDiagnostics.RecordingPath, out var saveError)
-                        ? $"Diagnostic audio saved: {DictationAudioDiagnostics.RecordingPath}"
-                        : saveError;
+                    liveCancellation.Cancel();
+                    if (liveTask is not null)
+                    {
+                        try { await liveTask; } catch { /* The primary operation reports recognition/cancellation errors. */ }
+                    }
                 }
-                return whisper is not null ? whisper.Recognize(audio, token) : await RecognizeAsync(engine!, audio, token);
             });
         }
         finally
@@ -88,6 +127,33 @@ internal sealed class SpeechRecognitionService : IDisposable
     }
 
     private SynchronizationContext? _context;
+
+    private void PostPreview(DictationTranscriptUpdate update, int sessionId)
+    {
+        _context?.Post(_ =>
+        {
+            if (!_disposed && sessionId == _sessionId) TranscriptUpdated?.Invoke(update);
+        }, null);
+    }
+
+    private Task DeliverChunkAsync(Func<string, Task> handler, string text, int sessionId, CancellationToken token)
+    {
+        if (_context is null) throw new InvalidOperationException("Initialize the UI context before streaming into an application.");
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _context.Post(async _ =>
+        {
+            try
+            {
+                token.ThrowIfCancellationRequested();
+                if (_disposed || sessionId != _sessionId) throw new OperationCanceledException(token);
+                await handler(text);
+                completed.TrySetResult();
+            }
+            catch (OperationCanceledException) { completed.TrySetCanceled(); }
+            catch (Exception error) { completed.TrySetException(error); }
+        }, null);
+        return completed.Task.WaitAsync(token);
+    }
 
     private static SpeechRecognitionEngine OpenWindowsRecognizer()
     {
@@ -121,14 +187,14 @@ internal sealed class SpeechRecognitionService : IDisposable
     {
         var phrases = new List<string>();
         var completed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        engine.SpeechRecognized += (_, e) =>
+        EventHandler<SpeechRecognizedEventArgs> recognized = (_, e) =>
         {
             lock (phrases)
             {
                 if (!string.IsNullOrWhiteSpace(e.Result.Text)) phrases.Add(e.Result.Text.Trim());
             }
         };
-        engine.RecognizeCompleted += (_, e) =>
+        EventHandler<RecognizeCompletedEventArgs> finished = (_, e) =>
         {
             if (e.Error is not null) completed.TrySetException(e.Error);
             else if (e.Cancelled) completed.TrySetCanceled();
@@ -137,6 +203,8 @@ internal sealed class SpeechRecognitionService : IDisposable
                 lock (phrases) completed.TrySetResult(string.Join(" ", phrases));
             }
         };
+        engine.SpeechRecognized += recognized;
+        engine.RecognizeCompleted += finished;
         engine.SetInputToAudioStream(audio, new SpeechAudioFormatInfo(16000, AudioBitsPerSample.Sixteen, AudioChannel.Mono));
         engine.RecognizeAsync(RecognizeMode.Multiple);
         try
@@ -152,6 +220,8 @@ internal sealed class SpeechRecognitionService : IDisposable
         }
         finally
         {
+            engine.SpeechRecognized -= recognized;
+            engine.RecognizeCompleted -= finished;
             engine.SetInputToNull();
         }
     }

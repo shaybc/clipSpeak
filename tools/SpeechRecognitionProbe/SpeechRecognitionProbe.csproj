@@ -15,5 +15,9 @@
     <Compile Include="../../ClipSpeak/HotkeyDefinition.cs" Link="HotkeyDefinition.cs" />
     <Compile Include="../../ClipSpeak/SpeechRecognitionBackend.cs" Link="SpeechRecognitionBackend.cs" />
     <Compile Include="../../ClipSpeak/WhisperSpeechRecognizer.cs" Link="WhisperSpeechRecognizer.cs" />
+    <Compile Include="../../ClipSpeak/DictationMode.cs" Link="DictationMode.cs" />
+    <Compile Include="../../ClipSpeak/DictationTranscriptUpdate.cs" Link="DictationTranscriptUpdate.cs" />
+    <Compile Include="../../ClipSpeak/AudioChunkPlanner.cs" Link="AudioChunkPlanner.cs" />
+    <Compile Include="../../ClipSpeak/StreamingTranscriptionSession.cs" Link="StreamingTranscriptionSession.cs" />
   </ItemGroup>
 </Project>

@@ -11,5 +11,6 @@ internal enum DictationPillState
     Ready,
     Empty,
     Error,
-    Idle
+    Idle,
+    Inserted
 }

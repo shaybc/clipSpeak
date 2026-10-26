@@ -16,6 +16,49 @@ internal sealed class DictationPillForm : Form
     private Point _dragOffset;
     private Point _dragStart;
     private bool _keepVisibleWhenIdle;
+    private readonly DictationPreviewBox _preview = new();
+    private bool _previewEnabled;
+
+    /// <summary>Requests a manual copy without changing the selected dictation delivery mode.</summary>
+    public event Action<string>? CopyTranscriptRequested;
+
+    /// <summary>Keeps an undelivered transcript available until it is copied/dismissed or a new session starts.</summary>
+    public bool HoldPreview { get; set; }
+
+    /// <summary>Indicates that focus-sensitive typing paused while recording may continue.</summary>
+    public bool TypingPaused { get; set; }
+
+    /// <summary>Indicates whether the preview contains text that can be recovered manually.</summary>
+    public bool HasTranscript => _preview.TextLength > 0;
+
+    /// <summary>Enables a maximum-five-row preview for streaming sessions.</summary>
+    public void BeginPreview(bool enabled)
+    {
+        HoldPreview = false;
+        TypingPaused = false;
+        _previewEnabled = enabled;
+        _preview.CanDismiss = false;
+        _preview.Clear();
+        UpdatePreviewLayout();
+    }
+
+    /// <summary>Updates live/final transcript text on the UI thread.</summary>
+    public void UpdateTranscript(DictationTranscriptUpdate update)
+    {
+        _previewEnabled = true;
+        _preview.UpdateTranscript(update);
+        UpdatePreviewLayout();
+        Invalidate();
+    }
+
+    private void UpdatePreviewLayout()
+    {
+        var expanded = _previewEnabled && State != DictationPillState.Idle;
+        _preview.Visible = expanded;
+        ClientSize = new Size(Pixels(expanded ? 420 : 254), Pixels(46) + (expanded ? _labelFont.Height * 5 + Pixels(14) : 0));
+        _preview.Bounds = new Rectangle(Pixels(14), Pixels(48), ClientSize.Width - Pixels(28), _labelFont.Height * 5);
+        if (Visible) Location = KeepVisible(Location);
+    }
 
     /// <summary>Raised when the visible recording stop control is clicked.</summary>
     public event EventHandler? StopRequested;
@@ -54,10 +97,21 @@ internal sealed class DictationPillForm : Form
         BackColor = Color.FromArgb(46, 46, 46);
         DoubleBuffered = true;
         Font = _labelFont;
+        _preview.Font = _labelFont;
+        _preview.CopyRequested += text => CopyTranscriptRequested?.Invoke(text);
+        _preview.DismissRequested += () =>
+        {
+            if (!HoldPreview || State is DictationPillState.Starting or DictationPillState.Listening or DictationPillState.Transcribing or DictationPillState.Copying) return;
+            HoldPreview = false;
+            _previewEnabled = false;
+            _preview.Clear();
+            ShowStatus(DictationPillState.Idle);
+        };
+        Controls.Add(_preview);
         AccessibleDescription = "Dictation progress. Drag the pill to move it. Click the idle microphone to start; during recording, click the square to stop. The dictation shortcut also starts and stops recording.";
         _animation.Tick += (_, _) =>
         {
-            if (!_dragging && _dismissAt != 0 && Environment.TickCount64 >= _dismissAt)
+            if (!HoldPreview && !_dragging && _dismissAt != 0 && Environment.TickCount64 >= _dismissAt)
             {
                 ShowStatus(DictationPillState.Idle);
                 return;
@@ -84,8 +138,10 @@ internal sealed class DictationPillForm : Form
     {
         State = state;
         _frame = 0;
-        _dismissAt = state is DictationPillState.Ready or DictationPillState.Empty or DictationPillState.Error
+        _dismissAt = state is DictationPillState.Ready or DictationPillState.Inserted or DictationPillState.Empty or DictationPillState.Error
             ? Environment.TickCount64 + 4000 : 0;
+        _preview.CanDismiss = HoldPreview && state is not (DictationPillState.Starting or DictationPillState.Listening or DictationPillState.Transcribing or DictationPillState.Copying);
+        UpdatePreviewLayout();
         AccessibleName = Caption;
         Text = Caption;
         if (state == DictationPillState.Idle && !KeepVisibleWhenIdle)
@@ -97,7 +153,6 @@ internal sealed class DictationPillForm : Form
         if (!Visible || state == DictationPillState.Starting)
         {
             var area = Screen.FromHandle(ForegroundWindow.Current).WorkingArea;
-            ClientSize = new Size(Pixels(254), Pixels(46));
             Location = SavedPosition is { } saved ? KeepVisible(saved)
                 : new Point(area.Left + (area.Width - Width) / 2, area.Bottom - Height - Pixels(32));
             if (!Visible) Show();
@@ -111,17 +166,18 @@ internal sealed class DictationPillForm : Form
     {
         DictationPillState.Idle => "Start dictation",
         DictationPillState.Starting => "Starting…",
-        DictationPillState.Listening => "Listening",
+        DictationPillState.Listening => TypingPaused ? "Listening · typing paused" : "Listening",
         DictationPillState.Transcribing => "Transcribing…",
         DictationPillState.Copying => "Copying…",
         DictationPillState.Ready => "Ready to paste · Ctrl+V",
+        DictationPillState.Inserted => "Text inserted",
         DictationPillState.Empty => "No speech recognized",
-        _ => "Dictation failed"
+        _ => TypingPaused ? "Typing paused · see transcript" : "Dictation failed"
     };
 
     private int Pixels(double value) => (int)Math.Round(value * DeviceDpi / 96.0);
 
-    private Rectangle StopBounds => new(ClientSize.Width - Pixels(40), Pixels(7), Pixels(32), ClientSize.Height - Pixels(14));
+    private Rectangle StopBounds => new(ClientSize.Width - Pixels(40), Pixels(7), Pixels(32), Pixels(32));
 
     private Point KeepVisible(Point position)
     {
@@ -140,12 +196,14 @@ internal sealed class DictationPillForm : Form
         previous?.Dispose();
     }
 
-    private static GraphicsPath RoundedOutline(Rectangle rectangle)
+    private GraphicsPath RoundedOutline(Rectangle rectangle)
     {
         var path = new GraphicsPath();
-        var diameter = rectangle.Height;
-        path.AddArc(rectangle.Left, rectangle.Top, diameter, diameter, 90, 180);
-        path.AddArc(rectangle.Right - diameter, rectangle.Top, diameter, diameter, 270, 180);
+        var diameter = Math.Min(rectangle.Height, _previewEnabled && State != DictationPillState.Idle ? Pixels(32) : rectangle.Height);
+        path.AddArc(rectangle.Left, rectangle.Top, diameter, diameter, 180, 90);
+        path.AddArc(rectangle.Right - diameter, rectangle.Top, diameter, diameter, 270, 90);
+        path.AddArc(rectangle.Right - diameter, rectangle.Bottom - diameter, diameter, diameter, 0, 90);
+        path.AddArc(rectangle.Left, rectangle.Bottom - diameter, diameter, diameter, 90, 90);
         path.CloseFigure();
         return path;
     }
@@ -158,7 +216,7 @@ internal sealed class DictationPillForm : Form
         using var outline = RoundedOutline(new Rectangle(1, 1, ClientSize.Width - 2, ClientSize.Height - 2));
         using var border = new Pen(Color.FromArgb(80, 80, 80), Pixels(1));
         graphics.DrawPath(border, outline);
-        var middle = ClientSize.Height / 2;
+        var middle = Pixels(23);
         if (State == DictationPillState.Idle)
         {
             using var dot = new SolidBrush(Color.FromArgb(150, 150, 150));
@@ -193,7 +251,7 @@ internal sealed class DictationPillForm : Form
         }
         else
         {
-            var ready = State == DictationPillState.Ready;
+            var ready = State is DictationPillState.Ready or DictationPillState.Inserted;
             using var marker = new Pen(ready ? Color.FromArgb(151, 220, 177) : Color.FromArgb(240, 184, 125), Pixels(2)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
             if (ready)
             {
@@ -208,7 +266,7 @@ internal sealed class DictationPillForm : Form
             }
         }
         var textWidth = ClientSize.Width - Pixels(State is DictationPillState.Idle or DictationPillState.Listening ? 104 : 78);
-        TextRenderer.DrawText(graphics, Caption, _labelFont, new Rectangle(Pixels(64), 0, textWidth, ClientSize.Height), Color.FromArgb(240, 240, 240), TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(graphics, Caption, _labelFont, new Rectangle(Pixels(64), 0, textWidth, Pixels(46)), Color.FromArgb(240, 240, 240), TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
