@@ -1,4 +1,7 @@
 # Build outputs
+ClipSpeak/Whisper/*.bin
+ClipSpeak/Whisper/*.dll
+ClipSpeak/Whisper/*-LICENSE.txt
 bin/
 obj/
 

@@ -7,9 +7,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>ClipSpeak</AssemblyName>
     <RootNamespace>ClipSpeak</RootNamespace>
-    <Version>1.9.0</Version>
-    <FileVersion>1.9.0.0</FileVersion>
-    <AssemblyVersion>1.9.0.0</AssemblyVersion>
+    <Version>1.14.0</Version>
+    <FileVersion>1.14.0.0</FileVersion>
+    <AssemblyVersion>1.14.0.0</AssemblyVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\ClipSpeak.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
@@ -20,5 +20,12 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
+    <PackageReference Include="System.Speech" Version="8.0.0" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Include="Whisper\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+  <Target Name="RequireBundledWhisper" BeforeTargets="Publish">
+    <Error Condition="!Exists('Whisper\ClipSpeak.Whisper.dll') Or !Exists('Whisper\ClipSpeak.Whisper.Avx2.dll') Or !Exists('Whisper\ggml-base.en.bin')" Text="Run tools\prepare-whisper.ps1 before publishing; the offline installer requires the Whisper runtimes and model." />
+  </Target>
 </Project>

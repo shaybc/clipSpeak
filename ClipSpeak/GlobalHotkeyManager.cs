@@ -16,6 +16,12 @@ internal sealed class GlobalHotkeyManager : NativeWindow, IDisposable
 
     public bool Register(HotkeyDefinition hotkey, Action action, out string? error)
     {
+        return Register(hotkey, action, false, out error);
+    }
+
+    /// <summary>Registers an action, optionally suppressing held-key repetition.</summary>
+    public bool Register(HotkeyDefinition hotkey, Action action, bool noRepeat, out string? error)
+    {
         error = null;
         if (!hotkey.IsValid)
         {
@@ -24,7 +30,7 @@ internal sealed class GlobalHotkeyManager : NativeWindow, IDisposable
         }
 
         var id = _nextId++;
-        if (!RegisterHotKey(Handle, id, (uint)hotkey.Modifiers, (uint)hotkey.Key))
+        if (!RegisterHotKey(Handle, id, (uint)hotkey.Modifiers | (noRepeat ? 0x4000u : 0u), (uint)hotkey.Key))
         {
             error = $"Could not register {hotkey}. Another app may already use it.";
             return false;

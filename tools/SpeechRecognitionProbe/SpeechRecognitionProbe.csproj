@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Speech" Version="8.0.0" />
+    <Compile Include="../../ClipSpeak/MicrophoneCapture.cs" Link="MicrophoneCapture.cs" />
+    <Compile Include="../../ClipSpeak/SpeechRecognitionService.cs" Link="SpeechRecognitionService.cs" />
+    <Compile Include="../../ClipSpeak/DictationAudioDiagnostics.cs" Link="DictationAudioDiagnostics.cs" />
+    <Compile Include="../../ClipSpeak/AppSettings.cs" Link="AppSettings.cs" />
+    <Compile Include="../../ClipSpeak/HotkeyDefinition.cs" Link="HotkeyDefinition.cs" />
+    <Compile Include="../../ClipSpeak/SpeechRecognitionBackend.cs" Link="SpeechRecognitionBackend.cs" />
+    <Compile Include="../../ClipSpeak/WhisperSpeechRecognizer.cs" Link="WhisperSpeechRecognizer.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,45 @@
+// Keeps whisper.cpp's version-specific parameter structs behind a small stable ABI.
+#include "whisper.h"
+#include <cstdio>
+#include <exception>
+
+using abort_callback = int (__cdecl *)();
+static void quiet_log(ggml_log_level, const char *, void *) {}
+static size_t read_model(void * context, void * data, size_t size) { return fread(data, 1, size, static_cast<FILE *>(context)); }
+static bool model_eof(void * context) { return feof(static_cast<FILE *>(context)) != 0; }
+static void close_model(void * context) { fclose(static_cast<FILE *>(context)); }
+static bool should_abort(void * context) { return reinterpret_cast<abort_callback>(context)() != 0; }
+
+extern "C" __declspec(dllexport) whisper_context * __cdecl clipspeak_whisper_create(const wchar_t * path) {
+    try {
+        whisper_log_set(quiet_log, nullptr);
+        FILE * file = _wfopen(path, L"rb");
+        if (!file) return nullptr;
+        whisper_model_loader loader { file, read_model, model_eof, close_model };
+        auto parameters = whisper_context_default_params();
+        parameters.use_gpu = false;
+        return whisper_init_with_params(&loader, parameters);
+    } catch (...) { return nullptr; }
+}
+
+extern "C" __declspec(dllexport) int __cdecl clipspeak_whisper_transcribe(whisper_context * context, const float * samples, int count, int threads, abort_callback abort) {
+    try {
+        auto parameters = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+        parameters.n_threads = threads;
+        parameters.language = "en";
+        parameters.translate = false;
+        parameters.no_context = true;
+        parameters.suppress_nst = true;
+        parameters.print_realtime = false;
+        parameters.print_progress = false;
+        parameters.print_timestamps = false;
+        parameters.print_special = false;
+        parameters.abort_callback = should_abort;
+        parameters.abort_callback_user_data = reinterpret_cast<void *>(abort);
+        return whisper_full(context, parameters, samples, count);
+    } catch (...) { return -1; }
+}
+
+extern "C" __declspec(dllexport) int __cdecl clipspeak_whisper_segments(whisper_context * context) { return whisper_full_n_segments(context); }
+extern "C" __declspec(dllexport) const char * __cdecl clipspeak_whisper_text(whisper_context * context, int segment) { return whisper_full_get_segment_text(context, segment); }
+extern "C" __declspec(dllexport) void __cdecl clipspeak_whisper_free(whisper_context * context) { whisper_free(context); }

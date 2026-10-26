@@ -39,6 +39,14 @@ exit /b 1
 echo Using Inno Setup compiler: %ISCC%
 echo.
 
+echo Preparing bundled offline Whisper...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%tools\prepare-whisper.ps1"
+if %ERRORLEVEL% NEQ 0 exit /b %ERRORLEVEL%
+
+echo Updating installer version...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%tools\bump-installer-version.ps1"
+if %ERRORLEVEL% NEQ 0 exit /b %ERRORLEVEL%
+
 echo Building ClipSpeak...
 dotnet build "%SOLUTION%" -c Release
 if %ERRORLEVEL% NEQ 0 exit /b %ERRORLEVEL%

@@ -5,8 +5,12 @@ internal sealed class ConfigureForm : Form
     private readonly HotkeyBox _readHotkeyBox;
     private readonly HotkeyBox _readSelectionHotkeyBox;
     private readonly HotkeyBox _stopHotkeyBox;
+    private readonly HotkeyBox _dictationHotkeyBox;
     private readonly CheckBox _showSelectedTextMouseMenuCheckBox;
     private readonly CheckBox _suppressUrlReadingCheckBox;
+    private readonly CheckBox _saveDictationAudioCheckBox;
+    private readonly ComboBox _dictationBackendBox;
+    private readonly CheckBox _keepPillVisibleCheckBox;
 
     public AppSettings Settings { get; private set; }
 
@@ -17,8 +21,13 @@ internal sealed class ConfigureForm : Form
             ReadHotkey = currentSettings.ReadHotkey,
             ReadSelectionHotkey = currentSettings.ReadSelectionHotkey,
             StopHotkey = currentSettings.StopHotkey,
+            DictationHotkey = currentSettings.DictationHotkey,
             ShowSelectedTextMouseMenu = currentSettings.ShowSelectedTextMouseMenu,
-            SuppressUrlReading = currentSettings.SuppressUrlReading
+            SuppressUrlReading = currentSettings.SuppressUrlReading,
+            SaveDictationAudioForTroubleshooting = currentSettings.SaveDictationAudioForTroubleshooting,
+            DictationBackend = currentSettings.DictationBackend,
+            DictationPillPosition = currentSettings.DictationPillPosition,
+            KeepDictationPillVisibleWhenIdle = currentSettings.KeepDictationPillVisibleWhenIdle
         };
 
         Text = "Configure ClipSpeak";
@@ -27,7 +36,7 @@ internal sealed class ConfigureForm : Form
         MinimizeBox = false;
         MaximizeBox = false;
         ShowInTaskbar = false;
-        ClientSize = new Size(440, 338);
+        ClientSize = new Size(440, 526);
 
         var readLabel = new Label
         {
@@ -71,12 +80,26 @@ internal sealed class ConfigureForm : Form
             Width = 240
         };
 
+        var dictationLabel = new Label
+        {
+            Text = "Start/stop dictation",
+            AutoSize = true,
+            Location = new Point(20, 156)
+        };
+
+        _dictationHotkeyBox = new HotkeyBox
+        {
+            Hotkey = Settings.DictationHotkey,
+            Location = new Point(170, 152),
+            Width = 240
+        };
+
         var hint = new Label
         {
             Text = "Click a field, then press the hotkey combination.",
             AutoSize = true,
             ForeColor = SystemColors.GrayText,
-            Location = new Point(20, 152)
+            Location = new Point(20, 196)
         };
 
         _showSelectedTextMouseMenuCheckBox = new CheckBox
@@ -84,7 +107,7 @@ internal sealed class ConfigureForm : Form
             Text = "Show ClipSpeak menu on Ctrl + Right Click",
             AutoSize = true,
             Checked = Settings.ShowSelectedTextMouseMenu,
-            Location = new Point(20, 184)
+            Location = new Point(20, 228)
         };
 
         _suppressUrlReadingCheckBox = new CheckBox
@@ -92,14 +115,54 @@ internal sealed class ConfigureForm : Form
             Text = "Don't read URLs aloud",
             AutoSize = true,
             Checked = Settings.SuppressUrlReading,
-            Location = new Point(20, 216)
+            Location = new Point(20, 260)
+        };
+
+        _saveDictationAudioCheckBox = new CheckBox
+        {
+            Text = "Save dictation audio for troubleshooting",
+            AutoSize = true,
+            Checked = Settings.SaveDictationAudioForTroubleshooting,
+            Location = new Point(20, 292)
+        };
+
+        var diagnosticAudioHint = new Label
+        {
+            Text = "Keeps only the latest WAV (replaced each time).\n%AppData%\\ClipSpeak\\Diagnostics\\latest-dictation.wav",
+            AutoSize = true,
+            ForeColor = SystemColors.GrayText,
+            Location = new Point(20, 320)
+        };
+
+        var backendLabel = new Label
+        {
+            Text = "Dictation engine",
+            AutoSize = true,
+            Location = new Point(20, 368)
+        };
+
+        _dictationBackendBox = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Location = new Point(170, 364),
+            Width = 240
+        };
+        _dictationBackendBox.Items.AddRange(["Windows speech recognition", "Whisper.cpp (English, CPU)"]);
+        _dictationBackendBox.SelectedIndex = Settings.DictationBackend == SpeechRecognitionBackend.WhisperCpp ? 1 : 0;
+
+        _keepPillVisibleCheckBox = new CheckBox
+        {
+            Text = "Keep floating pill visible when idle",
+            AutoSize = true,
+            Checked = Settings.KeepDictationPillVisibleWhenIdle,
+            Location = new Point(20, 408)
         };
 
         var saveButton = new Button
         {
             Text = "Save",
             DialogResult = DialogResult.OK,
-            Location = new Point(254, 294),
+            Location = new Point(254, 482),
             Size = new Size(75, 28)
         };
         saveButton.Click += (_, _) => SaveSettings();
@@ -108,7 +171,7 @@ internal sealed class ConfigureForm : Form
         {
             Text = "Cancel",
             DialogResult = DialogResult.Cancel,
-            Location = new Point(335, 294),
+            Location = new Point(335, 482),
             Size = new Size(75, 28)
         };
 
@@ -122,9 +185,16 @@ internal sealed class ConfigureForm : Form
             _readSelectionHotkeyBox,
             stopLabel,
             _stopHotkeyBox,
+            dictationLabel,
+            _dictationHotkeyBox,
             hint,
             _showSelectedTextMouseMenuCheckBox,
             _suppressUrlReadingCheckBox,
+            _saveDictationAudioCheckBox,
+            diagnosticAudioHint,
+            backendLabel,
+            _dictationBackendBox,
+            _keepPillVisibleCheckBox,
             saveButton,
             cancelButton
         ]);
@@ -136,7 +206,8 @@ internal sealed class ConfigureForm : Form
         {
             _readHotkeyBox.Hotkey,
             _readSelectionHotkeyBox.Hotkey,
-            _stopHotkeyBox.Hotkey
+            _stopHotkeyBox.Hotkey,
+            _dictationHotkeyBox.Hotkey
         };
 
         if (hotkeys.Any(hotkey => !hotkey.IsValid))
@@ -158,8 +229,13 @@ internal sealed class ConfigureForm : Form
             ReadHotkey = _readHotkeyBox.Hotkey,
             ReadSelectionHotkey = _readSelectionHotkeyBox.Hotkey,
             StopHotkey = _stopHotkeyBox.Hotkey,
+            DictationHotkey = _dictationHotkeyBox.Hotkey,
             ShowSelectedTextMouseMenu = _showSelectedTextMouseMenuCheckBox.Checked,
-            SuppressUrlReading = _suppressUrlReadingCheckBox.Checked
+            SuppressUrlReading = _suppressUrlReadingCheckBox.Checked,
+            SaveDictationAudioForTroubleshooting = _saveDictationAudioCheckBox.Checked,
+            DictationBackend = _dictationBackendBox.SelectedIndex == 1 ? SpeechRecognitionBackend.WhisperCpp : SpeechRecognitionBackend.Windows,
+            DictationPillPosition = Settings.DictationPillPosition,
+            KeepDictationPillVisibleWhenIdle = _keepPillVisibleCheckBox.Checked
         };
     }
 }
