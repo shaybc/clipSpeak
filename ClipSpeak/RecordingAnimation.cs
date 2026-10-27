@@ -10,6 +10,22 @@ internal static class RecordingAnimation
     /// <summary>Fades the dot at the edges so its repeating journey has no abrupt jump.</summary>
     public static int SilenceDotBrightness(int frame) => (int)Math.Round(235 * Math.Sin(Math.PI * (frame % 32) / 31.0));
 
+    /// <summary>Moves evenly spaced quiet-input dots quickly from right to left.</summary>
+    public static double SilenceDotPosition(int frame, int dot) => 17 + dot * 5 - frame * 1.5 % 5;
+
+    /// <summary>Gives streaming dots equal brightness, fading only as they enter or leave the indicator.</summary>
+    public static int SilenceDotBrightness(int frame, int dot)
+    {
+        var position = SilenceDotPosition(frame, dot);
+        return (int)Math.Round(220 * Math.Clamp(Math.Min(position - 17, 45 - position) / 2.5, 0, 1));
+    }
+
+    /// <summary>Maps measured microphone volume to the visible bar-height range.</summary>
+    public static double VoiceBarHeight(double level) => 2 + 22 * Math.Clamp(level, 0, 1);
+
+    /// <summary>Keeps quiet bars thin while preserving the normal stroke for louder input.</summary>
+    public static double VoiceBarWidth(double level) => 1 + 2 * Math.Clamp(level / 0.3, 0, 1);
+
     /// <summary>Samples a smooth irregular pattern that travels left, without a short repeating cycle.</summary>
     public static double VoiceBarHeight(int frame, int bar)
     {

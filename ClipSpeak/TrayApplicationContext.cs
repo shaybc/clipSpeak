@@ -43,6 +43,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _dictationPill.HasMicrophoneActivity = active;
             _dictationPill.Invalidate();
         };
+        _dictation.LevelChanged += level =>
+        {
+            if (_exiting || !_dictating || _dictationPill.State != DictationPillState.Listening) return;
+            _dictationPill.UpdateMicrophoneLevel(level);
+        };
         _dictation.TranscriptUpdated += update =>
         {
             if (!_exiting && _dictating && _showDictationPreview) _dictationPill.UpdateTranscript(update);
@@ -57,6 +62,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             }
             catch (OperationCanceledException) when (_exiting) { }
         };
+        _dictationPill.ReadSelectionRequested += (_, _) => { if (!_exiting) ReadSelectedTextAloud(); };
         _dictationPill.StopRequested += (_, _) => ToggleDictation();
         _dictationPill.StartRequested += (_, _) => { if (!_dictating) ToggleDictation(); };
         _dictationPill.KeepVisibleWhenIdle = _settings.KeepDictationPillVisibleWhenIdle;

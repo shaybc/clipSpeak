@@ -9,6 +9,9 @@ internal sealed class MicrophoneActivityDetector
     /// <summary>Gets whether recent input is above the quiet-input threshold.</summary>
     public bool HasActivity { get; private set; }
 
+    /// <summary>Gets RMS microphone volume mapped from -54 to -12 dBFS into a display range of zero to one.</summary>
+    public double Level { get; private set; }
+
     /// <summary>Measures 16-bit mono PCM; all samples remain untouched for transcription.</summary>
     public void Update(ReadOnlySpan<byte> audio, long milliseconds)
     {
@@ -20,6 +23,8 @@ internal sealed class MicrophoneActivityDetector
             var sample = (short)(audio[index] | audio[index + 1] << 8) / 32768.0;
             energy += sample * sample;
         }
+        var rms = Math.Sqrt(energy / samples);
+        Level = Math.Clamp((20 * Math.Log10(Math.Max(rms, 0.000001)) + 54) / 42, 0, 1);
         // Lower release threshold and 300 ms hold avoid flicker between spoken syllables.
         var threshold = HasActivity ? 0.003 : 0.006;
         if (energy / samples >= threshold * threshold) _lastActiveAt = milliseconds;

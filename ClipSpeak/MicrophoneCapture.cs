@@ -118,6 +118,9 @@ internal sealed class MicrophoneCapture : IDisposable
     /// <summary>Reports recent microphone activity for the recording indicator.</summary>
     public bool HasActivity { get { lock (_gate) return _activity.HasActivity; } }
 
+    /// <summary>Reports the latest measured microphone volume for display only.</summary>
+    public double Level { get { lock (_gate) return _activity.Level; } }
+
     /// <summary>Copies captured PCM for a streaming reader without interrupting the device.</summary>
     public byte[] Snapshot(int startByte = 0)
     {

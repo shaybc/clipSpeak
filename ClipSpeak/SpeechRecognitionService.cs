@@ -22,6 +22,9 @@ internal sealed class SpeechRecognitionService : IDisposable
     /// <summary>Reports microphone activity changes on the UI thread during capture.</summary>
     public event Action<bool>? ActivityChanged;
 
+    /// <summary>Reports measured microphone volume on the UI thread while capture continues.</summary>
+    public event Action<double>? LevelChanged;
+
     /// <summary>Enables incremental recognition for the next session.</summary>
     public bool Streaming { get; set; }
 
@@ -95,14 +98,15 @@ internal sealed class SpeechRecognitionService : IDisposable
                             throw new InvalidOperationException("Dictation reached the ten-minute limit. Start a shorter recording.");
                         if (capture.Error is { } error) throw new InvalidOperationException(error);
                         var activity = capture.HasActivity;
-                        if (activity != previousActivity)
+                        var activityChanged = activity != previousActivity;
+                        previousActivity = activity;
+                        var level = capture.Level;
+                        _context?.Post(_ =>
                         {
-                            previousActivity = activity;
-                            _context?.Post(_ =>
-                            {
-                                if (!_disposed && sessionId == _sessionId) ActivityChanged?.Invoke(activity);
-                            }, null);
-                        }
+                            if (_disposed || sessionId != _sessionId) return;
+                            if (activityChanged) ActivityChanged?.Invoke(activity);
+                            LevelChanged?.Invoke(level);
+                        }, null);
                     }
                     using var audio = capture.Stop();
                     token.ThrowIfCancellationRequested();

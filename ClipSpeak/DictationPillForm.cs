@@ -10,6 +10,7 @@ internal sealed class DictationPillForm : Form
     private readonly Font _labelFont = new("Segoe UI", 9.5f);
     private readonly ToolTip _toolTip = new();
     private readonly RecoveryEscapeShortcut _recoveryEscape;
+    private readonly MicrophoneVolumeHistory _microphoneVolumes = new();
     private int _frame;
     private long _dismissAt;
     private bool _dragging;
@@ -40,8 +41,15 @@ internal sealed class DictationPillForm : Form
     /// <summary>Indicates that focus-sensitive typing paused while recording may continue.</summary>
     public bool TypingPaused { get; set; }
 
-    /// <summary>Selects voice bars rather than quiet-input dots while listening.</summary>
+    /// <summary>Gets or sets the latest microphone activity status supplied during capture.</summary>
     public bool HasMicrophoneActivity { get; set; }
+
+    /// <summary>Scrolls a measured microphone volume sample into the recording indicator.</summary>
+    public void UpdateMicrophoneLevel(double level)
+    {
+        _microphoneVolumes.Add(level, Environment.TickCount64);
+        Invalidate();
+    }
 
     /// <summary>Indicates whether the preview contains text that can be recovered manually.</summary>
     public bool HasTranscript => _preview.TextLength > 0;
@@ -53,6 +61,7 @@ internal sealed class DictationPillForm : Form
         HoldPreview = false;
         TypingPaused = false;
         HasMicrophoneActivity = false;
+        _microphoneVolumes.Reset();
         _previewEnabled = enabled;
         _preview.CanDismiss = false;
         _preview.Clear();
@@ -82,6 +91,9 @@ internal sealed class DictationPillForm : Form
 
     /// <summary>Raised when the idle microphone control is clicked.</summary>
     public event EventHandler? StartRequested;
+
+    /// <summary>Requests the same selected-text reading action as the configured keyboard shortcut.</summary>
+    public event EventHandler? ReadSelectionRequested;
 
     /// <summary>Controls idle visibility without interrupting a running recording or completion notice.</summary>
     public bool KeepVisibleWhenIdle
@@ -119,7 +131,7 @@ internal sealed class DictationPillForm : Form
         _preview.CopyRequested += text => CopyTranscriptRequested?.Invoke(text);
         _preview.DismissRequested += DismissPreview;
         Controls.Add(_preview);
-        AccessibleDescription = "Dictation progress. Drag the pill to move it. Click the idle microphone to start; during recording, click the square to stop. The dictation shortcut also starts and stops recording.";
+        AccessibleDescription = "Dictation progress. Drag the pill to move it. Click the idle microphone to start; during recording, click the square to stop. Click the idle speaker to read selected text. The dictation shortcut also starts and stops recording.";
         _animation.Tick += (_, _) =>
         {
             if (!HoldPreview && !_dragging && _dismissAt != 0 && Environment.TickCount64 >= _dismissAt)
@@ -195,6 +207,8 @@ internal sealed class DictationPillForm : Form
 
     private int Pixels(double value) => (int)Math.Round(value * DeviceDpi / 96.0);
 
+    private Rectangle SpeakerBounds => new(ClientSize.Width - Pixels(76), Pixels(7), Pixels(32), Pixels(32));
+
     private Rectangle StopBounds => new(ClientSize.Width - Pixels(40), Pixels(7), Pixels(32), Pixels(32));
 
     private Point KeepVisible(Point position)
@@ -248,24 +262,26 @@ internal sealed class DictationPillForm : Form
             graphics.DrawLine(microphone, centre + Pixels(7), middle - Pixels(5), centre + Pixels(7), middle);
             graphics.DrawLine(microphone, centre, middle + Pixels(8), centre, middle + Pixels(12));
             graphics.DrawLine(microphone, centre - Pixels(4), middle + Pixels(12), centre + Pixels(4), middle + Pixels(12));
+            var speakerCentre = SpeakerBounds.Left + SpeakerBounds.Width / 2;
+            using var speaker = new Pen(Color.FromArgb(245, 245, 245), Pixels(1.5)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+            graphics.DrawPolygon(speaker, new Point[]
+            {
+                new(speakerCentre - Pixels(8), middle - Pixels(3)), new(speakerCentre - Pixels(3), middle - Pixels(3)),
+                new(speakerCentre + Pixels(2), middle - Pixels(8)), new(speakerCentre + Pixels(2), middle + Pixels(8)),
+                new(speakerCentre - Pixels(3), middle + Pixels(3)), new(speakerCentre - Pixels(8), middle + Pixels(3))
+            });
+            graphics.DrawArc(speaker, speakerCentre - Pixels(1), middle - Pixels(5), Pixels(10), Pixels(10), -55, 110);
+            graphics.DrawArc(speaker, speakerCentre - Pixels(3), middle - Pixels(9), Pixels(18), Pixels(18), -55, 110);
         }
         else if (State == DictationPillState.Listening)
         {
-            // Audio activity selects the animation; bar height remains decorative.
-            if (!HasMicrophoneActivity)
+            // Bars always scroll recent measured volume, including quiet input.
+            for (var i = 0; i < 5; i++)
             {
-                var brightness = RecordingAnimation.SilenceDotBrightness(_frame);
-                using var dot = new SolidBrush(Color.FromArgb(brightness, 235, 235, 235));
-                graphics.FillEllipse(dot, Pixels(RecordingAnimation.SilenceDotPosition(_frame) - 1.5), middle - Pixels(1.5f), Pixels(3), Pixels(3));
-            }
-            else
-            {
-                for (var i = 0; i < 5; i++)
-                {
-                    var height = Pixels(RecordingAnimation.VoiceBarHeight(_frame, i));
-                    using var bar = new Pen(Color.FromArgb(150 + i * 15, 150 + i * 15, 150 + i * 15), Pixels(3)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-                    graphics.DrawLine(bar, Pixels(19 + i * 6), middle - height / 2, Pixels(19 + i * 6), middle + height / 2);
-                }
+                var level = _microphoneVolumes.GetLevel(i, Environment.TickCount64);
+                var height = Pixels(RecordingAnimation.VoiceBarHeight(level));
+                using var bar = new Pen(Color.FromArgb(150 + i * 15, 150 + i * 15, 150 + i * 15), Pixels(RecordingAnimation.VoiceBarWidth(level))) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                graphics.DrawLine(bar, Pixels(19 + i * 6), middle - height / 2, Pixels(19 + i * 6), middle + height / 2);
             }
             using var stopBrush = new SolidBrush(Color.FromArgb(245, 245, 245));
             var stop = StopBounds;
@@ -300,7 +316,7 @@ internal sealed class DictationPillForm : Form
             graphics.DrawLine(cross, centre - Pixels(4), middle - Pixels(4), centre + Pixels(4), middle + Pixels(4));
             graphics.DrawLine(cross, centre - Pixels(4), middle + Pixels(4), centre + Pixels(4), middle - Pixels(4));
         }
-        var textWidth = ClientSize.Width - Pixels(CanDismissPreview || State is DictationPillState.Idle or DictationPillState.Listening ? 104 : 78);
+        var textWidth = ClientSize.Width - Pixels(State == DictationPillState.Idle ? 140 : CanDismissPreview || State == DictationPillState.Listening ? 104 : 78);
         TextRenderer.DrawText(graphics, Caption, _labelFont, new Rectangle(Pixels(64), 0, textWidth, Pixels(46)), Color.FromArgb(240, 240, 240), TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
     }
 
@@ -319,15 +335,21 @@ internal sealed class DictationPillForm : Form
             }
             return;
         }
+        var readSelection = State == DictationPillState.Idle && SpeakerBounds.Contains(e.Location);
         var action = (CanDismissPreview || State is DictationPillState.Idle or DictationPillState.Listening) && StopBounds.Contains(e.Location);
-        Cursor = action ? Cursors.Hand : Cursors.SizeAll;
-        _toolTip.SetToolTip(this, action ? CanDismissPreview ? "Dismiss transcript" : State == DictationPillState.Idle ? "Start recording" : "Stop recording" : "Drag to move");
+        Cursor = action || readSelection ? Cursors.Hand : Cursors.SizeAll;
+        _toolTip.SetToolTip(this, readSelection ? "Read selected text" : action ? CanDismissPreview ? "Dismiss transcript" : State == DictationPillState.Idle ? "Start recording" : "Stop recording" : "Drag to move");
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
         if (e.Button != MouseButtons.Left) return;
+        if (State == DictationPillState.Idle && SpeakerBounds.Contains(e.Location))
+        {
+            ReadSelectionRequested?.Invoke(this, EventArgs.Empty);
+            return;
+        }
         if (CanDismissPreview && StopBounds.Contains(e.Location))
         {
             DismissPreview();
