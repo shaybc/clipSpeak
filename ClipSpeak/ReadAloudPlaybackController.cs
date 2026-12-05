@@ -14,6 +14,8 @@ internal sealed class ReadAloudPlaybackController : IDisposable
     {
         _speech = speech;
         _pill = recordingPill;
+        _pill.PlaybackPreviousRequested += _speech.PreviousSentence;
+        _pill.PlaybackNextRequested += _speech.NextSentence;
         _pill.PlaybackStopRequested += StopPlayback;
         _pill.PlaybackToggleRequested += _speech.TogglePause;
         _pill.PlaybackSpeedRequested += _speech.SetPlaybackSpeed;
@@ -64,6 +66,8 @@ internal sealed class ReadAloudPlaybackController : IDisposable
     public void Dispose()
     {
         _speech.PlaybackChanged -= UpdatePlayback;
+        _pill.PlaybackPreviousRequested -= _speech.PreviousSentence;
+        _pill.PlaybackNextRequested -= _speech.NextSentence;
         _pill.PlaybackStopRequested -= StopPlayback;
         _pill.PlaybackToggleRequested -= _speech.TogglePause;
         _pill.PlaybackSpeedRequested -= _speech.SetPlaybackSpeed;

@@ -44,7 +44,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%tools\prepare-whisper
 if %ERRORLEVEL% NEQ 0 exit /b %ERRORLEVEL%
 
 echo Updating installer version...
-powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%tools\bump-installer-version.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%tools\bump-installer-version.ps1" %*
 if %ERRORLEVEL% NEQ 0 exit /b %ERRORLEVEL%
 
 echo Building ClipSpeak...

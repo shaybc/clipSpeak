@@ -7,6 +7,7 @@ namespace ClipSpeak;
 internal sealed partial class DictationPillForm : Form
 {
     private const string DictationAccessibleDescription = "Dictation progress. Drag the pill to move it. Click the idle microphone to start; during recording, click the square to stop or the X to cancel. Click the idle speaker to read selected text. The dictation shortcut also starts and stops recording.";
+    private AppThemePalette _palette = AppThemePalette.For(AppTheme.Dark);
     private readonly System.Windows.Forms.Timer _animation = new() { Interval = 40 };
     private readonly Font _labelFont = new("Segoe UI", 9.5f);
     private readonly ToolTip _toolTip = new();
@@ -82,7 +83,7 @@ internal sealed partial class DictationPillForm : Form
     {
         var expanded = _previewEnabled && State != DictationPillState.Idle && !IsPlayback;
         _preview.Visible = expanded;
-        ClientSize = new Size(Pixels(expanded ? 420 : IsPlayback ? 346 : 254), Pixels(46) + (expanded ? _labelFont.Height * 5 + Pixels(14) : 0));
+        ClientSize = new Size(Pixels(expanded ? 420 : IsPlayback ? 418 : 254), Pixels(46) + (expanded ? _labelFont.Height * 5 + Pixels(14) : 0));
         _preview.Bounds = new Rectangle(Pixels(14), Pixels(48), ClientSize.Width - Pixels(28), _labelFont.Height * 5);
         if (Visible) Location = KeepVisible(Location);
     }
@@ -128,7 +129,7 @@ internal sealed partial class DictationPillForm : Form
         TopMost = true;
         StartPosition = FormStartPosition.Manual;
         AutoScaleMode = AutoScaleMode.Dpi;
-        BackColor = Color.FromArgb(46, 46, 46);
+        BackColor = _palette.Background;
         DoubleBuffered = true;
         Font = _labelFont;
         _preview.Font = _labelFont;
@@ -146,6 +147,18 @@ internal sealed partial class DictationPillForm : Form
             _frame++;
             Invalidate();
         };
+    }
+
+    /// <summary>Applies the selected colors to every pill profile and its transcript preview.</summary>
+    public void ApplyTheme(AppTheme theme)
+    {
+        _palette = AppThemePalette.For(theme);
+        BackColor = _palette.Background;
+        ForeColor = _palette.Foreground;
+        _preview.ApplyTheme(theme);
+        if (ContextMenuStrip is { } menu) MenuStyling.ApplyTheme(menu, theme);
+        if (_playbackSpeedMenu is { } speedMenu) MenuStyling.ApplyTheme(speedMenu, theme);
+        Invalidate();
     }
 
     protected override bool ShowWithoutActivation => true;
@@ -260,7 +273,7 @@ internal sealed partial class DictationPillForm : Form
         var graphics = e.Graphics;
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         using var outline = RoundedOutline(new Rectangle(1, 1, ClientSize.Width - 2, ClientSize.Height - 2));
-        using var border = new Pen(Color.FromArgb(80, 80, 80), Pixels(1));
+        using var border = new Pen(_palette.Border, Pixels(1));
         graphics.DrawPath(border, outline);
         var middle = Pixels(23);
         if (IsPlayback)
@@ -270,19 +283,19 @@ internal sealed partial class DictationPillForm : Form
         }
         if (State == DictationPillState.Idle)
         {
-            using var dot = new SolidBrush(Color.FromArgb(150, 150, 150));
+            using var dot = new SolidBrush(_palette.Muted);
             graphics.FillEllipse(dot, Pixels(28), middle - Pixels(4), Pixels(8), Pixels(8));
             var centre = StopBounds.Left + StopBounds.Width / 2;
-            using var body = new Pen(Color.FromArgb(245, 245, 245), Pixels(6)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            using var body = new Pen(_palette.Foreground, Pixels(6)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
             graphics.DrawLine(body, centre, middle - Pixels(8), centre, middle);
-            using var microphone = new Pen(Color.FromArgb(245, 245, 245), Pixels(1.5)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            using var microphone = new Pen(_palette.Foreground, Pixels(1.5)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
             graphics.DrawArc(microphone, centre - Pixels(7), middle - Pixels(8), Pixels(14), Pixels(16), 0, 180);
             graphics.DrawLine(microphone, centre - Pixels(7), middle - Pixels(5), centre - Pixels(7), middle);
             graphics.DrawLine(microphone, centre + Pixels(7), middle - Pixels(5), centre + Pixels(7), middle);
             graphics.DrawLine(microphone, centre, middle + Pixels(8), centre, middle + Pixels(12));
             graphics.DrawLine(microphone, centre - Pixels(4), middle + Pixels(12), centre + Pixels(4), middle + Pixels(12));
             var speakerCentre = SpeakerBounds.Left + SpeakerBounds.Width / 2;
-            using var speaker = new Pen(Color.FromArgb(245, 245, 245), Pixels(1.5)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+            using var speaker = new Pen(_palette.Foreground, Pixels(1.5)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
             graphics.DrawPolygon(speaker, new Point[]
             {
                 new(speakerCentre - Pixels(8), middle - Pixels(3)), new(speakerCentre - Pixels(3), middle - Pixels(3)),
@@ -299,22 +312,22 @@ internal sealed partial class DictationPillForm : Form
             {
                 var level = _microphoneVolumes.GetLevel(i, Environment.TickCount64);
                 var height = Pixels(RecordingAnimation.VoiceBarHeight(level));
-                using var bar = new Pen(Color.FromArgb(150 + i * 15, 150 + i * 15, 150 + i * 15), Pixels(RecordingAnimation.VoiceBarWidth(level))) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                using var bar = new Pen(Color.FromArgb(_palette.Muted.R + i * 15, _palette.Muted.G + i * 15, _palette.Muted.B + i * 15), Pixels(RecordingAnimation.VoiceBarWidth(level))) { StartCap = LineCap.Round, EndCap = LineCap.Round };
                 graphics.DrawLine(bar, Pixels(19 + i * 6), middle - height / 2, Pixels(19 + i * 6), middle + height / 2);
             }
-            using var stopBrush = new SolidBrush(Color.FromArgb(245, 245, 245));
+            using var stopBrush = new SolidBrush(_palette.Foreground);
             var stop = StopBounds;
             graphics.FillRectangle(stopBrush, stop.Left + (stop.Width - Pixels(9)) / 2, middle - Pixels(4.5f), Pixels(9), Pixels(9));
         }
         else if (State is DictationPillState.Starting or DictationPillState.Transcribing or DictationPillState.Copying)
         {
-            using var spinner = new Pen(Color.FromArgb(220, 220, 220), Pixels(2)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            using var spinner = new Pen(_palette.Foreground, Pixels(2)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
             graphics.DrawArc(spinner, Pixels(23), middle - Pixels(9), Pixels(18), Pixels(18), _frame * 12 % 360, 240);
         }
         else
         {
             var ready = State is DictationPillState.Ready or DictationPillState.Inserted;
-            using var marker = new Pen(ready ? Color.FromArgb(151, 220, 177) : Color.FromArgb(240, 184, 125), Pixels(2)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            using var marker = new Pen(ready ? _palette.Success : _palette.Warning, Pixels(2)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
             if (ready)
             {
                 var pulse = Pixels(1 + Math.Abs(Math.Sin(_frame * 0.12)));
@@ -331,12 +344,12 @@ internal sealed partial class DictationPillForm : Form
         {
             var close = CanDismissPreview ? StopBounds : CancelBounds;
             var centre = close.Left + close.Width / 2;
-            using var cross = new Pen(Color.FromArgb(235, 235, 235), Pixels(2)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            using var cross = new Pen(_palette.Foreground, Pixels(2)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
             graphics.DrawLine(cross, centre - Pixels(4), middle - Pixels(4), centre + Pixels(4), middle + Pixels(4));
             graphics.DrawLine(cross, centre - Pixels(4), middle + Pixels(4), centre + Pixels(4), middle - Pixels(4));
         }
         var textWidth = ClientSize.Width - Pixels(State is DictationPillState.Idle or DictationPillState.Listening ? 140 : CanDismissPreview ? 104 : 78);
-        TextRenderer.DrawText(graphics, Caption, _labelFont, new Rectangle(Pixels(64), 0, textWidth, Pixels(46)), Color.FromArgb(240, 240, 240), TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(graphics, Caption, _labelFont, new Rectangle(Pixels(64), 0, textWidth, Pixels(46)), _palette.Foreground, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
     }
 
     protected override void OnMouseMove(MouseEventArgs e)

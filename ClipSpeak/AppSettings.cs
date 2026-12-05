@@ -10,12 +10,18 @@ internal sealed class AppSettings
     public HotkeyDefinition ReadSelectionHotkey { get; set; } = new(Keys.R, HotkeyModifiers.Control | HotkeyModifiers.Alt);
     public HotkeyDefinition StopHotkey { get; set; } = new(Keys.S, HotkeyModifiers.Control | HotkeyModifiers.Alt);
     public HotkeyDefinition DictationHotkey { get; set; } = new(Keys.D, HotkeyModifiers.Control | HotkeyModifiers.Alt);
+    public AppTheme Theme { get; set; } = AppTheme.Dark;
     public bool ShowSelectedTextMouseMenu { get; set; } = true;
     public bool SuppressUrlReading { get; set; }
     public bool ShowReadAloudTextWindow { get; set; }
+    public bool FollowReadAloudText { get; set; } = true;
     public bool AttachReadAloudTextToPill { get; set; }
+    public int ReadAloudHighlightColorArgb { get; set; } = System.Drawing.Color.FromArgb(80, 80, 80).ToArgb();
+    public bool SkipNonWordsWhenReading { get; set; }
     public bool IgnoreEmojisWhenReading { get; set; }
     public bool IgnoreSpecialCharactersWhenReading { get; set; }
+    public bool PlayDictationStartSound { get; set; } = true;
+    public bool PlayTranscriptReadySound { get; set; } = true;
     public bool SaveDictationAudioForTroubleshooting { get; set; }
     public SpeechRecognitionBackend DictationBackend { get; set; } = SpeechRecognitionBackend.WhisperCpp;
     public System.Drawing.Point? DictationPillPosition { get; set; }

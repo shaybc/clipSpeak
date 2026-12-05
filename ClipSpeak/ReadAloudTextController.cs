@@ -13,6 +13,27 @@ internal sealed class ReadAloudTextController : IDisposable
     private bool _attachToPill;
     private bool _positioning;
     private bool _pillMovedWithText;
+    private bool _disposing;
+    private bool _followReading = true;
+    private AppTheme _theme = AppTheme.Dark;
+    private Color _highlightColor = Color.FromArgb(80, 80, 80);
+
+    /// <summary>Reports explicit user choices so the next reading can use the same visibility preference.</summary>
+    public event Action<bool>? VisibilityPreferenceChanged;
+
+    /// <summary>Reports the user's follow choice for persistence across readings.</summary>
+    public event Action<bool>? FollowReadingPreferenceChanged;
+
+    /// <summary>Applies the follow preference to current and future reading windows.</summary>
+    public bool FollowReading
+    {
+        get => _followReading;
+        set
+        {
+            _followReading = value;
+            if (_window is not null) _window.FollowReading = value;
+        }
+    }
 
     /// <summary>Observes speech playback and word boundaries on the owning UI thread.</summary>
     public ReadAloudTextController(SpeechService speech) : this(speech, null) { }
@@ -62,6 +83,28 @@ internal sealed class ReadAloudTextController : IDisposable
         }
     }
 
+    /// <summary>Applies the selected theme to current and future reading windows.</summary>
+    public AppTheme Theme
+    {
+        get => _theme;
+        set
+        {
+            _theme = value;
+            _window?.ApplyTheme(value);
+        }
+    }
+
+    /// <summary>Applies the saved highlight color to current and future text windows.</summary>
+    public Color HighlightColor
+    {
+        get => _highlightColor;
+        set
+        {
+            _highlightColor = value;
+            if (_window is not null) _window.HighlightColor = value;
+        }
+    }
+
     private void UpdatePlayback()
     {
         if (!_speech.IsSpeaking)
@@ -85,17 +128,26 @@ internal sealed class ReadAloudTextController : IDisposable
         }
         if (_window is null)
         {
-            _window = new ReadAloudTextForm(_speech.ReadingText);
+            _window = new ReadAloudTextForm(_speech.ReadingText) { HighlightColor = _highlightColor, FollowReading = _followReading };
+            _window.FollowReadingChanged += follow =>
+            {
+                if (_followReading == follow) return;
+                _followReading = follow;
+                FollowReadingPreferenceChanged?.Invoke(follow);
+            };
+            _window.ApplyTheme(_theme);
             _window.SizeChanged += UpdateAttachedPosition;
             _window.LocationChanged += MovePillWithText;
             _window.ResizeEnd += RememberAttachedPosition;
-            _window.FormClosed += (_, _) =>
+            _window.FormClosed += (_, e) =>
             {
                 _showForSession = false;
                 _window = null;
                 _pillMovedWithText = false;
                 _speech.TrackWords = false;
                 UpdateChevron(false);
+                if (e.CloseReason == CloseReason.UserClosing && _speech.IsSpeaking && !_disposing)
+                    RememberVisibilityPreference(false);
             };
         }
         if (!_window.Visible)
@@ -121,6 +173,14 @@ internal sealed class ReadAloudTextController : IDisposable
         _sessionId = _speech.ReadingSessionId;
         _showForSession = _window?.Visible != true;
         UpdatePlayback();
+        RememberVisibilityPreference(_showForSession);
+    }
+
+    private void RememberVisibilityPreference(bool visible)
+    {
+        if (_enabled == visible) return;
+        _enabled = visible;
+        VisibilityPreferenceChanged?.Invoke(visible);
     }
 
     private void UpdateAttachedPosition(object? sender, EventArgs e)
@@ -178,6 +238,7 @@ internal sealed class ReadAloudTextController : IDisposable
     /// <summary>Closes the text window and disconnects observers without stopping speech.</summary>
     public void Dispose()
     {
+        _disposing = true;
         _speech.PlaybackChanged -= UpdatePlayback;
         _speech.WordChanged -= UpdateWord;
         if (_pill is not null)

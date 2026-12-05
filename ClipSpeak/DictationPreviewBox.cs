@@ -6,6 +6,8 @@ namespace ClipSpeak;
 /// <summary>A read-only transcript view with distinct provisional text and manual recovery actions.</summary>
 internal sealed class DictationPreviewBox : RichTextBox
 {
+    private AppThemePalette _palette = AppThemePalette.For(AppTheme.Dark);
+    private int _provisionalLength;
     private readonly ContextMenuStrip _menu = new();
     private readonly ToolStripMenuItem _dismiss = new("Dismiss preview");
 
@@ -25,8 +27,8 @@ internal sealed class DictationPreviewBox : RichTextBox
         WordWrap = true;
         DetectUrls = false;
         TabStop = false;
-        BackColor = Color.FromArgb(46, 46, 46);
-        ForeColor = Color.FromArgb(235, 235, 235);
+        BackColor = _palette.Background;
+        ForeColor = _palette.Foreground;
         var copy = new ToolStripMenuItem("Copy transcript");
         copy.Click += (_, _) => { if (TextLength > 0) CopyRequested?.Invoke(Text); };
         _dismiss.Click += (_, _) => DismissRequested?.Invoke();
@@ -43,12 +45,13 @@ internal sealed class DictationPreviewBox : RichTextBox
         var atEnd = TextLength == 0 || GetCharIndexFromPosition(new Point(ClientSize.Width - 5, ClientSize.Height - 5)) >= TextLength - 2;
         var selection = SelectionStart;
         Text = update.Text;
+        _provisionalLength = string.IsNullOrWhiteSpace(update.ProvisionalText) ? 0 : update.ProvisionalText.Length;
         SelectAll();
-        SelectionColor = Color.FromArgb(235, 235, 235);
+        SelectionColor = _palette.Foreground;
         if (!string.IsNullOrWhiteSpace(update.ProvisionalText))
         {
             Select(TextLength - update.ProvisionalText.Length, update.ProvisionalText.Length);
-            SelectionColor = Color.FromArgb(160, 180, 195);
+            SelectionColor = _palette.Draft;
         }
         Select(atEnd ? TextLength : Math.Min(selection, TextLength), 0);
         if (atEnd) ScrollToCaret();
@@ -57,6 +60,31 @@ internal sealed class DictationPreviewBox : RichTextBox
             var current = SendMessage(Handle, 0x00CE, IntPtr.Zero, IntPtr.Zero).ToInt32();
             SendMessage(Handle, 0x00B6, IntPtr.Zero, new IntPtr(topLine - current));
         }
+    }
+
+    /// <summary>Recolors the transcript while preserving provisional text, selection, and scrolling.</summary>
+    public void ApplyTheme(AppTheme theme)
+    {
+        _palette = AppThemePalette.For(theme);
+        var start = SelectionStart;
+        var length = SelectionLength;
+        var topLine = IsHandleCreated ? SendMessage(Handle, 0x00CE, IntPtr.Zero, IntPtr.Zero).ToInt32() : 0;
+        BackColor = _palette.Background;
+        ForeColor = _palette.Foreground;
+        SelectAll();
+        SelectionColor = _palette.Foreground;
+        if (_provisionalLength > 0 && _provisionalLength <= TextLength)
+        {
+            Select(TextLength - _provisionalLength, _provisionalLength);
+            SelectionColor = _palette.Draft;
+        }
+        Select(start, length);
+        if (IsHandleCreated)
+        {
+            var current = SendMessage(Handle, 0x00CE, IntPtr.Zero, IntPtr.Zero).ToInt32();
+            SendMessage(Handle, 0x00B6, IntPtr.Zero, new IntPtr(topLine - current));
+        }
+        MenuStyling.ApplyTheme(_menu, theme);
     }
 
     protected override void Dispose(bool disposing)

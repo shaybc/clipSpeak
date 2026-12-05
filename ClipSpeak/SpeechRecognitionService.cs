@@ -50,6 +50,9 @@ internal sealed class SpeechRecognitionService : IDisposable
         set => _saveDiagnosticAudio = value;
     }
 
+    /// <summary>Controls the start cue for the next recording.</summary>
+    public bool PlayStartSound { get; set; } = true;
+
     /// <summary>Requests the active recording to stop; repeated requests are harmless.</summary>
     public void Stop() => _stop?.TrySetResult();
 
@@ -63,6 +66,7 @@ internal sealed class SpeechRecognitionService : IDisposable
         DiagnosticAudioNotice = null;
         var backend = Backend;
         var streaming = Streaming;
+        var playStartSound = PlayStartSound;
         var chunkHandler = FinalizedChunkHandler;
         var sessionId = Interlocked.Increment(ref _sessionId);
         var stop = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -80,7 +84,7 @@ internal sealed class SpeechRecognitionService : IDisposable
                 if (engine is null && whisper is null) throw new InvalidOperationException("Choose a valid dictation engine in Configure.");
                 using var capture = new MicrophoneCapture();
                 token.ThrowIfCancellationRequested();
-                PlayCue(start: true);
+                if (playStartSound) DictationSounds.PlayStart();
                 capture.Start();
                 using var liveCancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
                 var live = streaming ? new StreamingTranscriptionSession() : null;
@@ -116,7 +120,6 @@ internal sealed class SpeechRecognitionService : IDisposable
                     }
                     using var audio = capture.Stop();
                     token.ThrowIfCancellationRequested();
-                    PlayCue(start: false);
                     PostState("Finishing dictation");
                     token.ThrowIfCancellationRequested();
                     if (audio.Length == 0) return "";
@@ -253,17 +256,6 @@ internal sealed class SpeechRecognitionService : IDisposable
             engine.RecognizeCompleted -= finished;
             engine.SetInputToNull();
         }
-    }
-
-    private static void PlayCue(bool start)
-    {
-        try
-        {
-            // A short blocking tone runs only on the worker, outside microphone capture.
-            Console.Beep(start ? 1000 : 650, 100);
-            Thread.Sleep(100);
-        }
-        catch { /* Audio feedback must not prevent dictation. */ }
     }
 
     /// <summary>Cancels active work; session-owned resources are released by its finally blocks.</summary>

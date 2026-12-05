@@ -11,10 +11,12 @@ internal enum MenuIconKind
 
 internal static class MenuStyling
 {
-    private static readonly Color BackColor = Color.FromArgb(31, 31, 31);
-    private static readonly Color ForeColor = Color.White;
-    private static readonly Color SelectionColor = Color.FromArgb(64, 64, 64);
-    private static readonly Color BorderColor = Color.FromArgb(83, 83, 83);
+    public static AppTheme Theme { get; set; } = AppTheme.Dark;
+
+    private static Color BackColor => Theme == AppTheme.Light ? Color.FromArgb(250, 250, 250) : Color.FromArgb(31, 31, 31);
+    private static Color ForeColor => AppThemePalette.For(Theme).Foreground;
+    private static Color SelectionColor => Theme == AppTheme.Light ? Color.FromArgb(225, 235, 245) : Color.FromArgb(64, 64, 64);
+    private static Color BorderColor => AppThemePalette.For(Theme).Border;
     private static readonly Color IconColor = Color.FromArgb(245, 245, 245);
     private static readonly Color AccentColor = Color.FromArgb(42, 166, 255);
     private static readonly Color ExitColor = Color.FromArgb(255, 116, 116);
@@ -23,7 +25,7 @@ internal static class MenuStyling
     {
         var menu = new ContextMenuStrip
         {
-            Renderer = new DarkMenuRenderer(),
+            Renderer = new DarkMenuRenderer(Theme),
             BackColor = BackColor,
             ForeColor = ForeColor,
             ShowImageMargin = true,
@@ -40,26 +42,51 @@ internal static class MenuStyling
         return new ToolStripMenuItem(text, CreateIcon(iconKind), onClick)
         {
             ForeColor = ForeColor,
+            Tag = iconKind,
             ImageScaling = ToolStripItemImageScaling.None,
             Padding = new Padding(4, 5, 18, 5)
         };
     }
 
-    private static Bitmap CreateIcon(MenuIconKind kind)
+    /// <summary>Applies menu colors and refreshes icon contrast without changing menu actions.</summary>
+    public static void ApplyTheme(ContextMenuStrip menu, AppTheme theme)
     {
+        var palette = AppThemePalette.For(theme);
+        menu.BackColor = theme == AppTheme.Light ? Color.FromArgb(250, 250, 250) : Color.FromArgb(31, 31, 31);
+        menu.ForeColor = palette.Foreground;
+        menu.Renderer = new DarkMenuRenderer(theme);
+        foreach (ToolStripItem item in menu.Items)
+        {
+            item.ForeColor = palette.Foreground;
+            if (item.Tag is MenuIconKind kind)
+            {
+                var previous = item.Image;
+                item.Image = CreateIcon(kind, theme);
+                previous?.Dispose();
+            }
+        }
+        menu.Invalidate();
+    }
+
+    private static Bitmap CreateIcon(MenuIconKind kind, AppTheme? theme = null)
+    {
+        var selectedTheme = theme ?? Theme;
+        var iconColor = selectedTheme == AppTheme.Light ? AppThemePalette.For(selectedTheme).Foreground : IconColor;
+        var exitColor = selectedTheme == AppTheme.Light ? Color.Firebrick : ExitColor;
+        var accentColor = selectedTheme == AppTheme.Light ? AppThemePalette.For(selectedTheme).Link : AccentColor;
         var bitmap = new Bitmap(16, 16);
         using var graphics = Graphics.FromImage(bitmap);
         graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         graphics.Clear(Color.Transparent);
 
-        using var iconPen = new Pen(kind == MenuIconKind.Exit ? ExitColor : IconColor, 1.8f)
+        using var iconPen = new Pen(kind == MenuIconKind.Exit ? exitColor : iconColor, 1.8f)
         {
             StartCap = System.Drawing.Drawing2D.LineCap.Round,
             EndCap = System.Drawing.Drawing2D.LineCap.Round,
             LineJoin = System.Drawing.Drawing2D.LineJoin.Round
         };
-        using var iconBrush = new SolidBrush(kind == MenuIconKind.Exit ? ExitColor : IconColor);
-        using var accentBrush = new SolidBrush(AccentColor);
+        using var iconBrush = new SolidBrush(kind == MenuIconKind.Exit ? exitColor : iconColor);
+        using var accentBrush = new SolidBrush(accentColor);
 
         switch (kind)
         {
@@ -116,8 +143,13 @@ internal static class MenuStyling
 
     private sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
     {
-        public DarkMenuRenderer() : base(new DarkColorTable())
+        private readonly AppTheme _theme;
+        private Color BorderColor => AppThemePalette.For(_theme).Border;
+        private Color BackColor => _theme == AppTheme.Light ? Color.FromArgb(250, 250, 250) : Color.FromArgb(31, 31, 31);
+
+        public DarkMenuRenderer(AppTheme theme) : base(new DarkColorTable(theme))
         {
+            _theme = theme;
         }
 
         protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
@@ -140,8 +172,11 @@ internal static class MenuStyling
         }
     }
 
-    private sealed class DarkColorTable : ProfessionalColorTable
+    private sealed class DarkColorTable(AppTheme theme) : ProfessionalColorTable
     {
+        private Color BackColor => theme == AppTheme.Light ? Color.FromArgb(250, 250, 250) : Color.FromArgb(31, 31, 31);
+        private Color BorderColor => AppThemePalette.For(theme).Border;
+        private Color SelectionColor => theme == AppTheme.Light ? Color.FromArgb(225, 235, 245) : Color.FromArgb(64, 64, 64);
         public override Color ToolStripDropDownBackground => BackColor;
         public override Color ImageMarginGradientBegin => BackColor;
         public override Color ImageMarginGradientMiddle => BackColor;

@@ -30,12 +30,19 @@ internal sealed class TrayApplicationContext : ApplicationContext
     public TrayApplicationContext()
     {
         _settings = AppSettings.Load();
+        MenuStyling.Theme = _settings.Theme;
+        _dictationPill.ApplyTheme(_settings.Theme);
         _readAloudPlayback = new ReadAloudPlaybackController(_speech, _dictationPill);
         _readAloudText = new ReadAloudTextController(_speech, _dictationPill)
         {
+            Theme = _settings.Theme,
+            HighlightColor = Color.FromArgb(_settings.ReadAloudHighlightColorArgb),
             AttachToPill = _settings.AttachReadAloudTextToPill,
+            FollowReading = _settings.FollowReadAloudText,
             Enabled = _settings.ShowReadAloudTextWindow
         };
+        _readAloudText.VisibilityPreferenceChanged += SaveReadAloudTextVisibility;
+        _readAloudText.FollowReadingPreferenceChanged += SaveReadAloudFollowPreference;
         _dictationPill.SavedPosition = _settings.DictationPillPosition;
         _dictationPill.UserPositionChanged += (_, _) => SaveDictationPillPosition();
         _appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
@@ -135,6 +142,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         _settings = dialog.Settings;
         _settings.Save();
+        MenuStyling.Theme = _settings.Theme;
+        _dictationPill.ApplyTheme(_settings.Theme);
+        if (_notifyIcon.ContextMenuStrip is { } trayMenu) MenuStyling.ApplyTheme(trayMenu, _settings.Theme);
+        MenuStyling.ApplyTheme(_selectedTextContextMenu, _settings.Theme);
+        _readAloudText.Theme = _settings.Theme;
+        _readAloudText.HighlightColor = Color.FromArgb(_settings.ReadAloudHighlightColorArgb);
         _readAloudText.AttachToPill = _settings.AttachReadAloudTextToPill;
         _readAloudText.Enabled = _settings.ShowReadAloudTextWindow;
         _dictation.SaveDiagnosticAudio = _settings.SaveDictationAudioForTroubleshooting;
@@ -146,12 +159,14 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private void ShowHelpDialog()
     {
         using var dialog = new HelpForm(_appIcon, _settings);
+        WindowTheme.Apply(dialog, _settings.Theme);
         dialog.ShowDialog();
     }
 
     private void ShowAboutDialog()
     {
         using var dialog = new AboutForm(_appIcon);
+        WindowTheme.Apply(dialog, _settings.Theme);
         dialog.ShowDialog();
     }
 
@@ -233,6 +248,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
                     ShowBalloon("Dictation typing paused", message);
                 };
             }
+            _dictation.PlayStartSound = _settings.PlayDictationStartSound;
             _dictation.SaveDiagnosticAudio = _settings.SaveDictationAudioForTroubleshooting;
             _dictation.Backend = _settings.DictationBackend;
             _dictation.Streaming = streaming;
@@ -275,6 +291,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _dictationPill.ShowStatus(copied ? DictationPillState.Ready : DictationPillState.Error);
             ShowBalloon(copied ? "Dictation copied" : "Could not copy dictation",
                 AppendDiagnosticAudioNotice(copied ? "Paste the text anywhere with Ctrl + V." : "The clipboard is busy. Please try dictation again."));
+            if (copied && _settings.PlayTranscriptReadySound)
+                await Task.Run(DictationSounds.PlayTranscriptReady, _dictationShutdown.Token);
         }
         catch (OperationCanceledException) when (_exiting || _dictationCanceled) { }
         catch (Exception ex)
@@ -315,6 +333,32 @@ internal sealed class TrayApplicationContext : ApplicationContext
         {
             _publishingDictation = false;
             _clipboardPublication.Release();
+        }
+    }
+
+    private void SaveReadAloudTextVisibility(bool visible)
+    {
+        _settings.ShowReadAloudTextWindow = visible;
+        try
+        {
+            _settings.Save();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            ShowBalloon("Could not remember text window visibility", "The choice is kept for this session, but could not be saved for next time.");
+        }
+    }
+
+    private void SaveReadAloudFollowPreference(bool follow)
+    {
+        _settings.FollowReadAloudText = follow;
+        try
+        {
+            _settings.Save();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            ShowBalloon("Could not remember Follow reading", "The choice is kept for this session, but could not be saved for next time.");
         }
     }
 
@@ -406,7 +450,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private string PrepareTextForSpeech(string text)
     {
-        var preparedText = _settings.SuppressUrlReading ? SpeechTextSanitizer.SuppressUrls(text) : text;
+        var filteredText = _settings.SkipNonWordsWhenReading ? SpeechNonWordFilter.Filter(text) : text;
+        var preparedText = _settings.SuppressUrlReading ? SpeechTextSanitizer.SuppressUrls(filteredText) : filteredText;
         return SpeechCharacterFilter.Filter(preparedText, _settings.IgnoreEmojisWhenReading, _settings.IgnoreSpecialCharactersWhenReading);
     }
 

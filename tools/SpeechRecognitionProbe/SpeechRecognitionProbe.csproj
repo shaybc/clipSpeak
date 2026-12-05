@@ -11,7 +11,9 @@
     <Compile Include="../../ClipSpeak/MicrophoneCapture.cs" Link="MicrophoneCapture.cs" />
     <Compile Include="../../ClipSpeak/MicrophoneActivityDetector.cs" Link="MicrophoneActivityDetector.cs" />
     <Compile Include="../../ClipSpeak/SpeechRecognitionService.cs" Link="SpeechRecognitionService.cs" />
+    <Compile Include="../../ClipSpeak/DictationSounds.cs" Link="DictationSounds.cs" />
     <Compile Include="../../ClipSpeak/DictationAudioDiagnostics.cs" Link="DictationAudioDiagnostics.cs" />
+    <Compile Include="../../ClipSpeak/AppTheme.cs" Link="AppTheme.cs" />
     <Compile Include="../../ClipSpeak/AppSettings.cs" Link="AppSettings.cs" />
     <Compile Include="../../ClipSpeak/HotkeyDefinition.cs" Link="HotkeyDefinition.cs" />
     <Compile Include="../../ClipSpeak/SpeechRecognitionBackend.cs" Link="SpeechRecognitionBackend.cs" />

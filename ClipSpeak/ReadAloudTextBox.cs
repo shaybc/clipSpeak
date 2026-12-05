@@ -7,19 +7,62 @@ internal sealed class ReadAloudTextBox : RichTextBox
     private int[] _removedCarriageReturns = [];
     private int _displayLength;
     private SpeechWordRange _highlight;
+    private SpeechWordRange _currentWord;
     private bool _followReading = true;
+    private Color _highlightColor = Color.FromArgb(80, 80, 80);
 
     /// <summary>Reports explicit scrolling so automatic following can be suspended.</summary>
     public event Action? UserScrolled;
 
-    /// <summary>Enables automatic scrolling; re-enabling brings the current word into view.</summary>
+    /// <summary>Sets the highlight background and refreshes the current word while preserving selection and scroll.</summary>
+    public Color HighlightColor
+    {
+        get => _highlightColor;
+        set
+        {
+            var color = Color.FromArgb(value.R, value.G, value.B);
+            if (_highlightColor == color) return;
+            _highlightColor = color;
+            if (_highlight.Length == 0) return;
+            var start = SelectionStart;
+            var length = SelectionLength;
+            var topLine = FirstVisibleLine();
+            Select(_highlight.Start, _highlight.Length);
+            SelectionBackColor = _highlightColor;
+            SelectionColor = HighlightForeground;
+            Select(start, length);
+            RestoreTopLine(topLine);
+        }
+    }
+
+    private Color HighlightForeground => _highlightColor.R * 299 + _highlightColor.G * 587 + _highlightColor.B * 114 >= 128000
+        ? Color.FromArgb(30, 30, 30) : Color.FromArgb(235, 235, 235);
+
+    /// <summary>Enables highlighting and automatic scrolling; disabling clears the current highlight.</summary>
     public bool FollowReading
     {
         get => _followReading;
         set
         {
+            if (_followReading == value) return;
             _followReading = value;
-            if (value && _highlight.Length > 0) FollowCurrentWord();
+            if (value)
+            {
+                HighlightWord(_currentWord);
+                if (_highlight.Length > 0) FollowCurrentWord();
+            }
+            else if (_highlight.Length > 0)
+            {
+                var start = SelectionStart;
+                var length = SelectionLength;
+                var topLine = FirstVisibleLine();
+                Select(_highlight.Start, _highlight.Length);
+                SelectionBackColor = BackColor;
+                SelectionColor = ForeColor;
+                _highlight = default;
+                Select(start, length);
+                RestoreTopLine(topLine);
+            }
         }
     }
 
@@ -36,6 +79,29 @@ internal sealed class ReadAloudTextBox : RichTextBox
         AccessibleName = "Text being read aloud";
     }
 
+    /// <summary>Recolors the reading text while preserving the selected highlight, current word, and viewport.</summary>
+    public void ApplyTheme(AppTheme theme)
+    {
+        var palette = AppThemePalette.For(theme);
+        if (BackColor == palette.Background && ForeColor == palette.Foreground) return;
+        var start = SelectionStart;
+        var length = SelectionLength;
+        var topLine = FirstVisibleLine();
+        BackColor = palette.Background;
+        ForeColor = palette.Foreground;
+        SelectAll();
+        SelectionBackColor = BackColor;
+        SelectionColor = ForeColor;
+        if (_highlight.Length > 0)
+        {
+            Select(_highlight.Start, _highlight.Length);
+            SelectionBackColor = HighlightColor;
+            SelectionColor = HighlightForeground;
+        }
+        Select(start, length);
+        RestoreTopLine(topLine);
+    }
+
     /// <summary>Loads the prepared text once and maps Windows CRLF offsets to RichEdit's LF offsets.</summary>
     public void LoadReadingText(string text)
     {
@@ -46,11 +112,14 @@ internal sealed class ReadAloudTextBox : RichTextBox
         Text = text.Replace("\r\n", "\n");
         _displayLength = TextLength;
         _highlight = default;
+        _currentWord = default;
     }
 
     /// <summary>Changes only the previous and current word backgrounds while retaining the user's selection.</summary>
     public void HighlightWord(SpeechWordRange word)
     {
+        _currentWord = word;
+        if (!FollowReading) return;
         if (word.Start < 0 || word.Length <= 0) return;
         var start = Math.Clamp(ToDisplayOffset(word.Start), 0, _displayLength);
         var end = Math.Clamp(ToDisplayOffset(word.Start + word.Length), start, _displayLength);
@@ -63,9 +132,11 @@ internal sealed class ReadAloudTextBox : RichTextBox
         {
             Select(_highlight.Start, _highlight.Length);
             SelectionBackColor = BackColor;
+            SelectionColor = ForeColor;
         }
         Select(next.Start, next.Length);
-        SelectionBackColor = Color.FromArgb(80, 80, 80);
+        SelectionBackColor = HighlightColor;
+        SelectionColor = HighlightForeground;
         _highlight = next;
         if (FollowReading)
         {

@@ -35,22 +35,8 @@ internal sealed partial class SpeechService : IDisposable
 
         Stop();
         BeginReadingText(text);
-        var segments = SpeechLanguageSegmenter.Split(text).ToArray();
-        if (_hebrewVoice is null || !segments.Any(segment => segment.IsHebrew))
-        {
-            _voiceType!.InvokeMember("Voice", BindingFlags.SetProperty, null, _voice, new[] { _defaultVoice });
-            _currentText = text;
-            _currentSpeakFlags = SpeechVoiceSpeakFlags.Async | SpeechVoiceSpeakFlags.PurgeBeforeSpeak;
-            _currentStreamNumber = Convert.ToInt32(Invoke("Speak", text, (int)_currentSpeakFlags));
-            BeginPlayback();
-            return;
-        }
-
-        foreach (var segment in segments)
-        {
-            _pendingSegments.Enqueue(segment);
-        }
-        SpeakNextSegment();
+        _lastSentenceBackStart = -1;
+        StartReadingAt(0);
         BeginPlayback();
     }
 

@@ -1,5 +1,9 @@
 # Gives every installer build a new version while preserving the surrounding files.
-param([string] $Root = (Split-Path $PSScriptRoot -Parent))
+param(
+    [string] $Root = (Split-Path $PSScriptRoot -Parent),
+    [ValidatePattern('^\d+\.\d+\.\d+$')]
+    [string] $Version
+)
 $ErrorActionPreference = 'Stop'
 $projectPath = Join-Path $Root 'ClipSpeak\ClipSpeak.csproj'
 $installerPath = Join-Path $Root 'installer\ClipSpeak.iss'
@@ -11,6 +15,7 @@ $match = [regex]::Match($project, '<Version>(\d+)\.(\d+)\.(\d+)</Version>')
 if (!$match.Success) { throw 'Could not find the application version.' }
 $current = $match.Groups[1].Value + '.' + $match.Groups[2].Value + '.' + $match.Groups[3].Value
 $next = $match.Groups[1].Value + '.' + ([int]$match.Groups[2].Value + 1) + '.0'
+if ($Version) { $next = $Version }
 $currentAssembly = [regex]::Escape($current + '.0')
 $currentVersion = [regex]::Escape($current)
 $patterns = @(
