@@ -9,7 +9,12 @@ internal sealed partial class DictationPillForm
     private ContextMenuStrip? _playbackSpeedMenu;
     private double _playbackSpeed = 1;
     private bool IsPlayback => State is DictationPillState.ReadingAloud or DictationPillState.PlaybackPaused;
-    private Rectangle PlaybackSpeedBounds => new(ClientSize.Width - Pixels(102), Pixels(7), Pixels(58), Pixels(32));
+    private Rectangle PlaybackSpeedBounds => new(ClientSize.Width - Pixels(138), Pixels(7), Pixels(58), Pixels(32));
+
+    private Rectangle PlaybackToggleBounds => new(ClientSize.Width - Pixels(76), Pixels(7), Pixels(32), Pixels(32));
+
+    /// <summary>Requests the current read-aloud session to stop.</summary>
+    public event Action? PlaybackStopRequested;
 
     /// <summary>Requests pause or resume from the read-aloud profile.</summary>
     public event Action? PlaybackToggleRequested;
@@ -21,7 +26,7 @@ internal sealed partial class DictationPillForm
     public void ShowPlayback(bool paused, double speed)
     {
         _playbackSpeed = speed;
-        AccessibleDescription = "Read aloud. Click play or pause to resume or pause reading. Click the speed to change reading speed. Drag the pill to move it.";
+        AccessibleDescription = "Read aloud. Click play or pause to resume or pause reading. Click the square to stop reading and hide the pill. Click the speed to change reading speed. Drag the pill to move it.";
         ShowStatus(paused ? DictationPillState.PlaybackPaused : DictationPillState.ReadingAloud);
     }
 
@@ -35,7 +40,7 @@ internal sealed partial class DictationPillForm
             new(Pixels(26), middle + Pixels(3)), new(Pixels(21), middle + Pixels(3))
         });
         graphics.DrawArc(icon, Pixels(30), middle - Pixels(7), Pixels(12), Pixels(14), -60, 120);
-        var centre = StopBounds.Left + StopBounds.Width / 2;
+        var centre = PlaybackToggleBounds.Left + PlaybackToggleBounds.Width / 2;
         using var brush = new SolidBrush(Color.FromArgb(245, 245, 245));
         if (State == DictationPillState.PlaybackPaused)
             graphics.FillPolygon(brush, new Point[] { new(centre - Pixels(4), middle - Pixels(7)), new(centre + Pixels(6), middle), new(centre - Pixels(4), middle + Pixels(7)) });
@@ -44,6 +49,8 @@ internal sealed partial class DictationPillForm
             graphics.FillRectangle(brush, centre - Pixels(5), middle - Pixels(6), Pixels(3), Pixels(12));
             graphics.FillRectangle(brush, centre + Pixels(2), middle - Pixels(6), Pixels(3), Pixels(12));
         }
+        var stop = StopBounds;
+        graphics.FillRectangle(brush, stop.Left + (stop.Width - Pixels(9)) / 2, middle - Pixels(4.5), Pixels(9), Pixels(9));
         TextRenderer.DrawText(graphics, Caption, _labelFont, new Rectangle(Pixels(55), 0, PlaybackSpeedBounds.Left - Pixels(59), Pixels(46)), Color.WhiteSmoke,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
         TextRenderer.DrawText(graphics, _playbackSpeed.ToString("0.##", CultureInfo.InvariantCulture) + "×", _labelFont, PlaybackSpeedBounds, Color.WhiteSmoke,
@@ -52,16 +59,22 @@ internal sealed partial class DictationPillForm
 
     private void UpdatePlaybackCursor(Point location)
     {
-        var toggle = StopBounds.Contains(location);
+        var toggle = PlaybackToggleBounds.Contains(location);
+        var stop = StopBounds.Contains(location);
         var speed = PlaybackSpeedBounds.Contains(location);
-        Cursor = toggle || speed ? Cursors.Hand : Cursors.SizeAll;
-        _toolTip.SetToolTip(this, toggle ? State == DictationPillState.PlaybackPaused ? "Resume reading" : "Pause reading"
+        Cursor = toggle || stop || speed ? Cursors.Hand : Cursors.SizeAll;
+        _toolTip.SetToolTip(this, stop ? "Stop reading and hide" : toggle ? State == DictationPillState.PlaybackPaused ? "Resume reading" : "Pause reading"
             : speed ? "Reading speed (approximate)" : "Drag to move");
     }
 
     private bool HandlePlaybackClick(Point location)
     {
         if (StopBounds.Contains(location))
+        {
+            PlaybackStopRequested?.Invoke();
+            return true;
+        }
+        if (PlaybackToggleBounds.Contains(location))
         {
             PlaybackToggleRequested?.Invoke();
             return true;

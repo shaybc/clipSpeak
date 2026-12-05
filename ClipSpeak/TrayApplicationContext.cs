@@ -210,6 +210,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         var typing = mode is DictationMode.FocusedApplicationAtEnd or DictationMode.LiveFocusedApplication;
         try
         {
+            _readAloudPlayback.BeginRecording();
             if (!Enum.IsDefined(mode)) throw new InvalidOperationException("Choose a valid dictation output mode in Configure.");
             _showDictationPreview = mode == DictationMode.LivePreviewAndClipboard;
             _dictationPill.BeginPreview(_showDictationPreview);
@@ -284,7 +285,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _dictation.FinalizedChunkHandler = null;
             target?.Dispose();
             _dictating = false;
-            if (!_exiting) UpdateDictationStatus("ClipSpeak");
+            if (!_exiting)
+            {
+                _readAloudPlayback.EndRecording();
+                UpdateDictationStatus("ClipSpeak");
+            }
         }
     }
 

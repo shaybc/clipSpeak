@@ -6,6 +6,7 @@ namespace ClipSpeak;
 /// <summary>A non-activating pill with idle microphone and recording stop controls.</summary>
 internal sealed partial class DictationPillForm : Form
 {
+    private const string DictationAccessibleDescription = "Dictation progress. Drag the pill to move it. Click the idle microphone to start; during recording, click the square to stop or the X to cancel. Click the idle speaker to read selected text. The dictation shortcut also starts and stops recording.";
     private readonly System.Windows.Forms.Timer _animation = new() { Interval = 40 };
     private readonly Font _labelFont = new("Segoe UI", 9.5f);
     private readonly ToolTip _toolTip = new();
@@ -79,7 +80,7 @@ internal sealed partial class DictationPillForm : Form
 
     private void UpdatePreviewLayout()
     {
-        var expanded = _previewEnabled && State != DictationPillState.Idle;
+        var expanded = _previewEnabled && State != DictationPillState.Idle && !IsPlayback;
         _preview.Visible = expanded;
         ClientSize = new Size(Pixels(expanded ? 420 : IsPlayback ? 310 : 254), Pixels(46) + (expanded ? _labelFont.Height * 5 + Pixels(14) : 0));
         _preview.Bounds = new Rectangle(Pixels(14), Pixels(48), ClientSize.Width - Pixels(28), _labelFont.Height * 5);
@@ -134,7 +135,7 @@ internal sealed partial class DictationPillForm : Form
         _preview.CopyRequested += text => CopyTranscriptRequested?.Invoke(text);
         _preview.DismissRequested += DismissPreview;
         Controls.Add(_preview);
-        AccessibleDescription = "Dictation progress. Drag the pill to move it. Click the idle microphone to start; during recording, click the square to stop or the X to cancel. Click the idle speaker to read selected text. The dictation shortcut also starts and stops recording.";
+        AccessibleDescription = DictationAccessibleDescription;
         _animation.Tick += (_, _) =>
         {
             if (!HoldPreview && !_dragging && _dismissAt != 0 && Environment.TickCount64 >= _dismissAt)
@@ -169,6 +170,11 @@ internal sealed partial class DictationPillForm : Form
     public void ShowStatus(DictationPillState state)
     {
         State = state;
+        if (!IsPlayback)
+        {
+            AccessibleDescription = DictationAccessibleDescription;
+            _playbackSpeedMenu?.Close();
+        }
         _frame = 0;
         _dismissAt = state is DictationPillState.Ready or DictationPillState.Inserted or DictationPillState.Empty or DictationPillState.Error
             ? Environment.TickCount64 + 4000 : 0;
@@ -187,6 +193,7 @@ internal sealed partial class DictationPillForm : Form
             var area = Screen.FromHandle(ForegroundWindow.Current).WorkingArea;
             Location = SavedPosition is { } saved ? KeepVisible(saved)
                 : new Point(area.Left + (area.Width - Width) / 2, area.Bottom - Height - Pixels(32));
+            SavedPosition ??= Location;
             if (!Visible) Show();
         }
         _recoveryEscape.SetEnabled(Visible && CanDismissPreview);
@@ -238,7 +245,7 @@ internal sealed partial class DictationPillForm : Form
     private GraphicsPath RoundedOutline(Rectangle rectangle)
     {
         var path = new GraphicsPath();
-        var diameter = Math.Min(rectangle.Height, _previewEnabled && State != DictationPillState.Idle ? Pixels(32) : rectangle.Height);
+        var diameter = Math.Min(rectangle.Height, _previewEnabled && State != DictationPillState.Idle && !IsPlayback ? Pixels(32) : rectangle.Height);
         path.AddArc(rectangle.Left, rectangle.Top, diameter, diameter, 180, 90);
         path.AddArc(rectangle.Right - diameter, rectangle.Top, diameter, diameter, 270, 90);
         path.AddArc(rectangle.Right - diameter, rectangle.Bottom - diameter, diameter, diameter, 0, 90);

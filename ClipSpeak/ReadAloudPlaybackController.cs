@@ -1,51 +1,71 @@
-// Connects speech playback to its own profile of the shared floating pill.
+// Coordinates recording and read-aloud profiles within one shared floating pill.
 namespace ClipSpeak;
 
-/// <summary>Keeps read-aloud controls available independently of recording and transcript recovery.</summary>
+/// <summary>Gives recording priority while retaining paused playback and transcript recovery.</summary>
 internal sealed class ReadAloudPlaybackController : IDisposable
 {
     private readonly SpeechService _speech;
-    private readonly DictationPillForm _recordingPill;
-    private readonly DictationPillForm _pill = new();
+    private readonly DictationPillForm _pill;
+    private bool _recording;
+    private DictationPillState _returnState = DictationPillState.Idle;
 
     /// <summary>Connects playback controls to the speech service on the owning UI thread.</summary>
     public ReadAloudPlaybackController(SpeechService speech, DictationPillForm recordingPill)
     {
         _speech = speech;
-        _recordingPill = recordingPill;
+        _pill = recordingPill;
+        _pill.PlaybackStopRequested += StopPlayback;
         _pill.PlaybackToggleRequested += _speech.TogglePause;
         _pill.PlaybackSpeedRequested += _speech.SetPlaybackSpeed;
         _speech.PlaybackChanged += UpdatePlayback;
-        _recordingPill.VisibleChanged += AvoidOverlap;
+    }
+
+    /// <summary>Pauses active speech before capture and reserves the shared pill for recording.</summary>
+    public void BeginRecording()
+    {
+        _recording = true;
+        if (_speech.IsSpeaking && !_speech.IsPaused) _speech.TogglePause();
+    }
+
+    /// <summary>Restores paused playback controls after capture and dictation delivery finish.</summary>
+    public void EndRecording()
+    {
+        if (!_recording) return;
+        _recording = false;
+        if (_speech.IsSpeaking) UpdatePlayback();
+    }
+
+    private void StopPlayback()
+    {
+        _speech.Stop();
+        _pill.Hide();
     }
 
     private void UpdatePlayback()
     {
-        if (!_speech.IsSpeaking)
+        if (_recording)
         {
-            _pill.ShowStatus(DictationPillState.Idle);
+            // A read-aloud request during capture must not play into the microphone.
+            if (_speech.IsSpeaking && !_speech.IsPaused) _speech.TogglePause();
             return;
         }
-        if (!_pill.Visible && _recordingPill.Visible && _pill.SavedPosition is null)
-            _pill.SavedPosition = new Point(_recordingPill.Left, _recordingPill.Top - _recordingPill.Height - 8);
+        if (!_speech.IsSpeaking)
+        {
+            if (_pill.State is DictationPillState.ReadingAloud or DictationPillState.PlaybackPaused)
+                _pill.ShowStatus(_pill.HoldPreview ? _returnState : DictationPillState.Idle);
+            return;
+        }
+        if (_pill.State is not (DictationPillState.ReadingAloud or DictationPillState.PlaybackPaused))
+            _returnState = _pill.CanDismissPreview ? _pill.State : DictationPillState.Idle;
         _pill.ShowPlayback(_speech.IsPaused, _speech.PlaybackSpeed);
-        AvoidOverlap(this, EventArgs.Empty);
     }
 
-    private void AvoidOverlap(object? sender, EventArgs e)
-    {
-        if (!_pill.Visible || !_recordingPill.Visible || !_pill.Bounds.IntersectsWith(_recordingPill.Bounds)) return;
-        var area = Screen.FromControl(_recordingPill).WorkingArea;
-        var above = _recordingPill.Top - _pill.Height - 8;
-        var top = above >= area.Top ? above : Math.Min(area.Bottom - _pill.Height, _recordingPill.Bottom + 8);
-        _pill.Location = new Point(Math.Clamp(_recordingPill.Left, area.Left, Math.Max(area.Left, area.Right - _pill.Width)), top);
-    }
-
-    /// <summary>Disconnects playback notifications and releases the read-aloud pill.</summary>
+    /// <summary>Disconnects playback notifications without disposing the shared pill.</summary>
     public void Dispose()
     {
         _speech.PlaybackChanged -= UpdatePlayback;
-        _recordingPill.VisibleChanged -= AvoidOverlap;
-        _pill.Dispose();
+        _pill.PlaybackStopRequested -= StopPlayback;
+        _pill.PlaybackToggleRequested -= _speech.TogglePause;
+        _pill.PlaybackSpeedRequested -= _speech.SetPlaybackSpeed;
     }
 }
