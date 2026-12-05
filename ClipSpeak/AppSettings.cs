@@ -13,6 +13,8 @@ internal sealed class AppSettings
     public AppTheme Theme { get; set; } = AppTheme.Dark;
     public bool ShowSelectedTextMouseMenu { get; set; } = true;
     public bool SuppressUrlReading { get; set; }
+    public string ReadAloudLanguage { get; set; } = string.Empty;
+    public Dictionary<string, string> ReadAloudVoices { get; set; } = new();
     public bool ShowReadAloudTextWindow { get; set; }
     public bool FollowReadAloudText { get; set; } = true;
     public bool AttachReadAloudTextToPill { get; set; }

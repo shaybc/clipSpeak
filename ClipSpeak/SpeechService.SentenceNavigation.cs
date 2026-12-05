@@ -59,9 +59,10 @@ internal sealed partial class SpeechService
         _nextSegmentOffset = start;
         var text = ReadingText[start..];
         var segments = SpeechLanguageSegmenter.Split(text).ToArray();
-        if (_hebrewVoice is null || !segments.Any(segment => segment.IsHebrew))
+        if (_readingLanguage.Length > 0 || !segments.Any(segment => segment.IsHebrew)
+            || (_hebrewVoice is null && !_readingVoices.ContainsKey("he-IL")))
         {
-            _voiceType!.InvokeMember("Voice", System.Reflection.BindingFlags.SetProperty, null, _voice, new[] { _defaultVoice });
+            _voiceType!.InvokeMember("Voice", System.Reflection.BindingFlags.SetProperty, null, _voice, new[] { GetReadingVoice(false) });
             _currentText = text;
             _currentSpeakFlags = SpeechVoiceSpeakFlags.Async | SpeechVoiceSpeakFlags.PurgeBeforeSpeak;
             _currentStreamNumber = Convert.ToInt32(Invoke("Speak", text, (int)_currentSpeakFlags));

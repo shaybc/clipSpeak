@@ -49,7 +49,8 @@ internal static class KeyboardInput
 
     private static void SendKeyboardInputs(params Input[] inputs)
     {
-        _ = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>());
+        if (SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>()) != inputs.Length)
+            throw new ExternalException("Windows could not send the copy shortcut.");
     }
 
     private static Input KeyDown(ushort virtualKey) => new()
@@ -87,8 +88,24 @@ internal static class KeyboardInput
     [StructLayout(LayoutKind.Explicit)]
     private struct InputUnion
     {
+        // INPUT's union must include MOUSEINPUT even when sending only keyboard events.
+        // Otherwise cbSize is too small on x64 and Windows rejects the fallback copy.
+        [FieldOffset(0)]
+        public MouseInputData Mouse;
+
         [FieldOffset(0)]
         public KeyboardInputData Keyboard;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MouseInputData
+    {
+        public int X;
+        public int Y;
+        public uint MouseData;
+        public uint Flags;
+        public uint Time;
+        public IntPtr ExtraInfo;
     }
 
     [StructLayout(LayoutKind.Sequential)]

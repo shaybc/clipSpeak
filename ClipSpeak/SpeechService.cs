@@ -35,6 +35,8 @@ internal sealed partial class SpeechService : IDisposable
 
         Stop();
         BeginReadingText(text);
+        _readingLanguage = _preferredReadingLanguage;
+        _readingVoices = new Dictionary<string, string>(_preferredVoices, StringComparer.OrdinalIgnoreCase);
         _lastSentenceBackStart = -1;
         StartReadingAt(0);
         BeginPlayback();
@@ -74,7 +76,7 @@ internal sealed partial class SpeechService : IDisposable
         }
 
         _currentStreamNumber = 0;
-        var voice = segment.IsHebrew ? _hebrewVoice : _defaultVoice;
+        var voice = GetReadingVoice(segment.IsHebrew);
         _voiceType!.InvokeMember("Voice", BindingFlags.SetProperty, null, _voice, new[] { voice });
         _currentTextOffset = _nextSegmentOffset;
         _nextSegmentOffset += segment.Text.Length;
@@ -103,6 +105,7 @@ internal sealed partial class SpeechService : IDisposable
         Stop();
         TrackWords = false;
         _segmentTimer.Dispose();
+        DisposeReadingVoices();
         if (_voice is not null)
         {
             Marshal.FinalReleaseComObject(_voice);

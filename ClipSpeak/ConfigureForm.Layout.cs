@@ -79,6 +79,7 @@ internal sealed partial class ConfigureForm
         Controls.Add(shell);
 
         var reading = CreateSettingsPage("Read aloud", "Choose what you hear and how you follow the text.");
+        AddSettingsCard(reading, "Windows voices", "Choose a language and preview its installed offline voices.", BuildVoiceSettings());
         AddSettingsCard(reading, "Text filtering", "Keep speech focused on the content you want to hear.",
             _suppressUrlReadingCheckBox, _ignoreEmojisCheckBox, _ignoreSpecialCharactersCheckBox, _skipNonWordsCheckBox);
         AddSettingsCard(reading, "Reading window", "Follow the spoken words in a separate text window.",
@@ -150,6 +151,7 @@ internal sealed partial class ConfigureForm
         }
         card.Controls.Add(contents);
         contents.SizeChanged += (_, _) => card.Height = contents.Height + card.Padding.Vertical;
+        card.Height = contents.Height + card.Padding.Vertical;
         page.Controls.Add(card);
     }
 

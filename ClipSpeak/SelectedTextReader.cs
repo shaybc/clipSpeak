@@ -1,29 +1,34 @@
+// Captures a selection using temporary clipboard copies while preserving existing formats.
 namespace ClipSpeak;
 
 internal sealed class SelectedTextReader
 {
-    private const int ClipboardCopyTimeoutMilliseconds = 500;
+    private const int ClipboardCopyTimeoutMilliseconds = 1500;
 
     public string? TryGetSelectedText(IntPtr targetWindow = default)
     {
         try
         {
+            if (targetWindow == IntPtr.Zero) targetWindow = ForegroundWindow.Current;
             ForegroundWindow.TryActivate(targetWindow);
+            if (ForegroundWindow.Current != targetWindow) return null;
 
-            var previousClipboard = Clipboard.GetDataObject();
+            using var previousClipboard = SelectionClipboardSnapshot.TryCapture();
+            if (previousClipboard is null) return null;
             try
             {
-                var text = TryCopySelectionToClipboard(KeyboardInput.SendCopyShortcutWithSendKeys);
+                var text = TryCopySelectionToClipboard(KeyboardInput.SendCopyShortcutWithSendKeys, targetWindow);
                 if (text is not null)
                 {
                     return text;
                 }
 
-                return TryCopySelectionToClipboard(KeyboardInput.SendCopyShortcut);
+                return TryCopySelectionToClipboard(KeyboardInput.SendCopyShortcut, targetWindow);
             }
             finally
             {
-                TryRestoreClipboard(previousClipboard);
+                if (!previousClipboard.TryRestore())
+                    throw new ExternalException("The previous clipboard contents could not be restored.");
             }
         }
         catch (Exception ex) when (ex is ExternalException or ThreadStateException or COMException)
@@ -32,46 +37,46 @@ internal sealed class SelectedTextReader
         }
     }
 
-    private static string? TryCopySelectionToClipboard(Action copySelection)
+    private static string? TryCopySelectionToClipboard(Action copySelection, IntPtr targetWindow)
     {
+        if (ForegroundWindow.Current != targetWindow) return null;
         var clipboardSequence = GetClipboardSequenceNumber();
-        copySelection();
+        try
+        {
+            copySelection();
+        }
+        catch (Exception ex) when (ex is ExternalException or ThreadStateException or COMException)
+        {
+            return null;
+        }
 
         var deadline = Environment.TickCount64 + ClipboardCopyTimeoutMilliseconds;
         while (Environment.TickCount64 < deadline)
         {
             Application.DoEvents();
+            if (ForegroundWindow.Current != targetWindow) return null;
 
-            if (GetClipboardSequenceNumber() != clipboardSequence && Clipboard.ContainsText(TextDataFormat.UnicodeText))
+            try
             {
-                var text = Clipboard.GetText(TextDataFormat.UnicodeText);
-                if (!string.IsNullOrWhiteSpace(text))
+                if (GetClipboardSequenceNumber() != clipboardSequence && Clipboard.ContainsText(TextDataFormat.UnicodeText))
                 {
-                    return text;
+                    var text = Clipboard.GetText(TextDataFormat.UnicodeText);
+                    if (!string.IsNullOrWhiteSpace(text))
+                    {
+                        return text;
+                    }
                 }
+            }
+            catch (Exception ex) when (ex is ExternalException or ThreadStateException or COMException)
+            {
+                // Delayed rendering or another clipboard user can fail briefly after Copy.
+                // Keep waiting for this copy instead of requiring another user hotkey press.
             }
 
             Thread.Sleep(25);
         }
 
         return null;
-    }
-
-    private static void TryRestoreClipboard(IDataObject? previousClipboard)
-    {
-        try
-        {
-            if (previousClipboard is null)
-            {
-                Clipboard.Clear();
-                return;
-            }
-
-            Clipboard.SetDataObject(previousClipboard, true);
-        }
-        catch (Exception ex) when (ex is ExternalException or ThreadStateException or COMException)
-        {
-        }
     }
 
     [DllImport("user32.dll")]

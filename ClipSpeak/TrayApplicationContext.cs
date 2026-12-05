@@ -30,6 +30,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     public TrayApplicationContext()
     {
         _settings = AppSettings.Load();
+        _speech.SetVoicePreferences(_settings.ReadAloudLanguage, _settings.ReadAloudVoices ?? new());
         MenuStyling.Theme = _settings.Theme;
         _dictationPill.ApplyTheme(_settings.Theme);
         _readAloudPlayback = new ReadAloudPlaybackController(_speech, _dictationPill);
@@ -141,6 +142,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
 
         _settings = dialog.Settings;
+        _speech.SetVoicePreferences(_settings.ReadAloudLanguage, _settings.ReadAloudVoices ?? new());
         _settings.Save();
         MenuStyling.Theme = _settings.Theme;
         _dictationPill.ApplyTheme(_settings.Theme);
