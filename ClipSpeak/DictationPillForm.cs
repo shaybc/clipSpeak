@@ -415,6 +415,13 @@ internal sealed partial class DictationPillForm : Form
         if (!Capture) FinishDrag();
     }
 
+    /// <summary>Remembers the current location and notifies the existing settings save handler.</summary>
+    public void RememberPosition()
+    {
+        SavedPosition = Location;
+        UserPositionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     private void FinishDrag()
     {
         if (!_dragging) return;
@@ -423,9 +430,8 @@ internal sealed partial class DictationPillForm : Form
         if (_hasDragged)
         {
             Location = KeepVisible(Location);
-            SavedPosition = Location;
             _hasDragged = false;
-            UserPositionChanged?.Invoke(this, EventArgs.Empty);
+            RememberPosition();
         }
         if (_dismissAt != 0) _dismissAt = Environment.TickCount64 + 4000;
     }

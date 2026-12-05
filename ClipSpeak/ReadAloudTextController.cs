@@ -12,6 +12,7 @@ internal sealed class ReadAloudTextController : IDisposable
     private bool _enabled;
     private bool _attachToPill;
     private bool _positioning;
+    private bool _pillMovedWithText;
 
     /// <summary>Observes speech playback and word boundaries on the owning UI thread.</summary>
     public ReadAloudTextController(SpeechService speech) : this(speech, null) { }
@@ -86,10 +87,13 @@ internal sealed class ReadAloudTextController : IDisposable
         {
             _window = new ReadAloudTextForm(_speech.ReadingText);
             _window.SizeChanged += UpdateAttachedPosition;
+            _window.LocationChanged += MovePillWithText;
+            _window.ResizeEnd += RememberAttachedPosition;
             _window.FormClosed += (_, _) =>
             {
                 _showForSession = false;
                 _window = null;
+                _pillMovedWithText = false;
                 _speech.TrackWords = false;
                 UpdateChevron(false);
             };
@@ -136,6 +140,29 @@ internal sealed class ReadAloudTextController : IDisposable
         {
             _positioning = false;
         }
+    }
+
+    private void MovePillWithText(object? sender, EventArgs e)
+    {
+        if (!AttachToPill || _positioning || _pill is null || _window?.Visible != true) return;
+        _positioning = true;
+        try
+        {
+            var previous = _pill.Location;
+            ReadAloudTextPlacement.PositionPillAboveText(_pill, _window);
+            _pillMovedWithText |= _pill.Location != previous;
+        }
+        finally
+        {
+            _positioning = false;
+        }
+    }
+
+    private void RememberAttachedPosition(object? sender, EventArgs e)
+    {
+        var moved = _pillMovedWithText;
+        _pillMovedWithText = false;
+        if (moved && AttachToPill) _pill?.RememberPosition();
     }
 
     private void UpdateChevron(bool visible)

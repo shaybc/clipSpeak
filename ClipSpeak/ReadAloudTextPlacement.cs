@@ -3,6 +3,14 @@ namespace ClipSpeak;
 
 internal static class ReadAloudTextPlacement
 {
+    /// <summary>Moves the pill with its text window, then applies the existing group alignment and screen limits.</summary>
+    public static void PositionPillAboveText(DictationPillForm pill, ReadAloudTextForm window)
+    {
+        var gap = (int)Math.Round(8 * pill.DeviceDpi / 96.0);
+        pill.Location = new Point(window.Left, window.Top - pill.Height - gap);
+        PositionBelowPill(pill, window);
+    }
+
     /// <summary>Aligns the windows' left edges and keeps the pair visible, resizing oversized text windows if needed.</summary>
     public static void PositionBelowPill(DictationPillForm pill, ReadAloudTextForm window)
     {
