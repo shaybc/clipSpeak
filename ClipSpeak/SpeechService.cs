@@ -2,7 +2,7 @@ using System.Reflection;
 
 namespace ClipSpeak;
 
-internal sealed class SpeechService : IDisposable
+internal sealed partial class SpeechService : IDisposable
 {
     private readonly object? _voice;
     private readonly Type? _voiceType;
@@ -38,7 +38,10 @@ internal sealed class SpeechService : IDisposable
         if (_hebrewVoice is null || !segments.Any(segment => segment.IsHebrew))
         {
             _voiceType!.InvokeMember("Voice", BindingFlags.SetProperty, null, _voice, new[] { _defaultVoice });
-            Invoke("Speak", text, (int)(SpeechVoiceSpeakFlags.Async | SpeechVoiceSpeakFlags.PurgeBeforeSpeak));
+            _currentText = text;
+            _currentSpeakFlags = SpeechVoiceSpeakFlags.Async | SpeechVoiceSpeakFlags.PurgeBeforeSpeak;
+            Invoke("Speak", text, (int)_currentSpeakFlags);
+            BeginPlayback();
             return;
         }
 
@@ -47,7 +50,7 @@ internal sealed class SpeechService : IDisposable
             _pendingSegments.Enqueue(segment);
         }
         SpeakNextSegment();
-        _segmentTimer.Start();
+        BeginPlayback();
     }
 
     public void Stop()
@@ -60,10 +63,13 @@ internal sealed class SpeechService : IDisposable
         }
 
         Invoke("Speak", string.Empty, (int)(SpeechVoiceSpeakFlags.Async | SpeechVoiceSpeakFlags.PurgeBeforeSpeak));
+        if (IsPaused) Invoke("Resume");
+        EndPlayback();
     }
 
     private void ContinueSpeaking()
     {
+        if (IsPaused) return;
         // Poll without blocking the UI; all COM access stays on the owning UI thread.
         if ((bool)Invoke("WaitUntilDone", 0)!)
         {
@@ -76,12 +82,15 @@ internal sealed class SpeechService : IDisposable
         if (!_pendingSegments.TryDequeue(out var segment))
         {
             _segmentTimer.Stop();
+            EndPlayback();
             return;
         }
 
         var voice = segment.IsHebrew ? _hebrewVoice : _defaultVoice;
         _voiceType!.InvokeMember("Voice", BindingFlags.SetProperty, null, _voice, new[] { voice });
-        Invoke("Speak", segment.Text, (int)(SpeechVoiceSpeakFlags.Async | SpeechVoiceSpeakFlags.IsNotXml));
+        _currentText = segment.Text;
+        _currentSpeakFlags = SpeechVoiceSpeakFlags.Async | SpeechVoiceSpeakFlags.IsNotXml;
+        Invoke("Speak", segment.Text, (int)_currentSpeakFlags);
     }
 
     private object? Invoke(string methodName, params object[] args)

@@ -5,6 +5,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly NotifyIcon _notifyIcon;
     private readonly GlobalHotkeyManager _hotkeys = new();
     private readonly SpeechService _speech = new();
+    private readonly ReadAloudPlaybackController _readAloudPlayback;
     private readonly ClipboardReader _clipboard = new();
     private readonly SelectedTextReader _selectedText = new();
     private readonly GlobalMouseMenu _mouseMenu;
@@ -28,6 +29,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     public TrayApplicationContext()
     {
         _settings = AppSettings.Load();
+        _readAloudPlayback = new ReadAloudPlaybackController(_speech, _dictationPill);
         _dictationPill.SavedPosition = _settings.DictationPillPosition;
         _dictationPill.UserPositionChanged += (_, _) => SaveDictationPillPosition();
         _appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
@@ -412,6 +414,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _exiting = true;
         _dictationShutdown.Cancel();
         _dictation.Dispose();
+        _readAloudPlayback.Dispose();
         _dictationPill.Dispose();
         _notifyIcon.Visible = false;
         _mouseMenu.Dispose();

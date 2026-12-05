@@ -4,7 +4,7 @@ using System.Drawing.Drawing2D;
 namespace ClipSpeak;
 
 /// <summary>A non-activating pill with idle microphone and recording stop controls.</summary>
-internal sealed class DictationPillForm : Form
+internal sealed partial class DictationPillForm : Form
 {
     private readonly System.Windows.Forms.Timer _animation = new() { Interval = 40 };
     private readonly Font _labelFont = new("Segoe UI", 9.5f);
@@ -81,7 +81,7 @@ internal sealed class DictationPillForm : Form
     {
         var expanded = _previewEnabled && State != DictationPillState.Idle;
         _preview.Visible = expanded;
-        ClientSize = new Size(Pixels(expanded ? 420 : 254), Pixels(46) + (expanded ? _labelFont.Height * 5 + Pixels(14) : 0));
+        ClientSize = new Size(Pixels(expanded ? 420 : IsPlayback ? 310 : 254), Pixels(46) + (expanded ? _labelFont.Height * 5 + Pixels(14) : 0));
         _preview.Bounds = new Rectangle(Pixels(14), Pixels(48), ClientSize.Width - Pixels(28), _labelFont.Height * 5);
         if (Visible) Location = KeepVisible(Location);
     }
@@ -197,6 +197,8 @@ internal sealed class DictationPillForm : Form
 
     private string Caption => State switch
     {
+        DictationPillState.ReadingAloud => "Reading aloud",
+        DictationPillState.PlaybackPaused => "Paused",
         DictationPillState.Idle => "Start dictation",
         DictationPillState.Starting => "Starting…",
         DictationPillState.Listening => TypingPaused ? "Listening · typing paused" : "Listening",
@@ -254,6 +256,11 @@ internal sealed class DictationPillForm : Form
         using var border = new Pen(Color.FromArgb(80, 80, 80), Pixels(1));
         graphics.DrawPath(border, outline);
         var middle = Pixels(23);
+        if (IsPlayback)
+        {
+            DrawPlayback(graphics, middle);
+            return;
+        }
         if (State == DictationPillState.Idle)
         {
             using var dot = new SolidBrush(Color.FromArgb(150, 150, 150));
@@ -340,6 +347,11 @@ internal sealed class DictationPillForm : Form
             }
             return;
         }
+        if (IsPlayback)
+        {
+            UpdatePlaybackCursor(e.Location);
+            return;
+        }
         var readSelection = State == DictationPillState.Idle && SpeakerBounds.Contains(e.Location);
         var action = (CanDismissPreview || State is DictationPillState.Idle or DictationPillState.Listening) && StopBounds.Contains(e.Location);
         var cancel = State == DictationPillState.Listening && CancelBounds.Contains(e.Location);
@@ -351,6 +363,7 @@ internal sealed class DictationPillForm : Form
     {
         base.OnMouseDown(e);
         if (e.Button != MouseButtons.Left) return;
+        if (IsPlayback && HandlePlaybackClick(e.Location)) return;
         if (State == DictationPillState.Idle && SpeakerBounds.Contains(e.Location))
         {
             ReadSelectionRequested?.Invoke(this, EventArgs.Empty);
@@ -424,6 +437,7 @@ internal sealed class DictationPillForm : Form
     {
         if (disposing)
         {
+            _playbackSpeedMenu?.Dispose();
             _recoveryEscape.Dispose();
             _animation.Dispose();
             _toolTip.Dispose();
