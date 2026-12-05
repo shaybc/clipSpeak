@@ -6,6 +6,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly GlobalHotkeyManager _hotkeys = new();
     private readonly SpeechService _speech = new();
     private readonly ReadAloudPlaybackController _readAloudPlayback;
+    private readonly ReadAloudTextController _readAloudText;
     private readonly ClipboardReader _clipboard = new();
     private readonly SelectedTextReader _selectedText = new();
     private readonly GlobalMouseMenu _mouseMenu;
@@ -30,6 +31,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         _settings = AppSettings.Load();
         _readAloudPlayback = new ReadAloudPlaybackController(_speech, _dictationPill);
+        _readAloudText = new ReadAloudTextController(_speech) { Enabled = _settings.ShowReadAloudTextWindow };
         _dictationPill.SavedPosition = _settings.DictationPillPosition;
         _dictationPill.UserPositionChanged += (_, _) => SaveDictationPillPosition();
         _appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
@@ -129,6 +131,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         _settings = dialog.Settings;
         _settings.Save();
+        _readAloudText.Enabled = _settings.ShowReadAloudTextWindow;
         _dictation.SaveDiagnosticAudio = _settings.SaveDictationAudioForTroubleshooting;
         _dictationPill.KeepVisibleWhenIdle = _settings.KeepDictationPillVisibleWhenIdle;
         _mouseMenu.Enabled = _settings.ShowSelectedTextMouseMenu;
@@ -419,6 +422,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _exiting = true;
         _dictationShutdown.Cancel();
         _dictation.Dispose();
+        _readAloudText.Dispose();
         _readAloudPlayback.Dispose();
         _dictationPill.Dispose();
         _notifyIcon.Visible = false;

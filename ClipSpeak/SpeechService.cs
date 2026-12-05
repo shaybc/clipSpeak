@@ -34,13 +34,14 @@ internal sealed partial class SpeechService : IDisposable
         }
 
         Stop();
+        BeginReadingText(text);
         var segments = SpeechLanguageSegmenter.Split(text).ToArray();
         if (_hebrewVoice is null || !segments.Any(segment => segment.IsHebrew))
         {
             _voiceType!.InvokeMember("Voice", BindingFlags.SetProperty, null, _voice, new[] { _defaultVoice });
             _currentText = text;
             _currentSpeakFlags = SpeechVoiceSpeakFlags.Async | SpeechVoiceSpeakFlags.PurgeBeforeSpeak;
-            Invoke("Speak", text, (int)_currentSpeakFlags);
+            _currentStreamNumber = Convert.ToInt32(Invoke("Speak", text, (int)_currentSpeakFlags));
             BeginPlayback();
             return;
         }
@@ -86,11 +87,14 @@ internal sealed partial class SpeechService : IDisposable
             return;
         }
 
+        _currentStreamNumber = 0;
         var voice = segment.IsHebrew ? _hebrewVoice : _defaultVoice;
         _voiceType!.InvokeMember("Voice", BindingFlags.SetProperty, null, _voice, new[] { voice });
+        _currentTextOffset = _nextSegmentOffset;
+        _nextSegmentOffset += segment.Text.Length;
         _currentText = segment.Text;
         _currentSpeakFlags = SpeechVoiceSpeakFlags.Async | SpeechVoiceSpeakFlags.IsNotXml;
-        Invoke("Speak", segment.Text, (int)_currentSpeakFlags);
+        _currentStreamNumber = Convert.ToInt32(Invoke("Speak", segment.Text, (int)_currentSpeakFlags));
     }
 
     private object? Invoke(string methodName, params object[] args)
@@ -111,6 +115,7 @@ internal sealed partial class SpeechService : IDisposable
         }
 
         Stop();
+        TrackWords = false;
         _segmentTimer.Dispose();
         if (_voice is not null)
         {

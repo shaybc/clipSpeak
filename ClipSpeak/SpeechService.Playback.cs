@@ -44,9 +44,12 @@ internal sealed partial class SpeechService
             try
             {
                 var position = Convert.ToInt32(status!.GetType().InvokeMember("InputWordPosition", BindingFlags.GetProperty, null, status, null));
-                _currentText = _currentText[Math.Clamp(position, 0, _currentText.Length)..];
+                position = Math.Clamp(position, 0, _currentText.Length);
+                _currentTextOffset += position;
+                _currentText = _currentText[position..];
                 // A new stream applies Rate immediately; a paused voice stays paused.
-                Invoke("Speak", _currentText, (int)(_currentSpeakFlags | SpeechVoiceSpeakFlags.PurgeBeforeSpeak));
+                _currentStreamNumber = 0;
+                _currentStreamNumber = Convert.ToInt32(Invoke("Speak", _currentText, (int)(_currentSpeakFlags | SpeechVoiceSpeakFlags.PurgeBeforeSpeak)));
             }
             finally
             {
@@ -70,6 +73,7 @@ internal sealed partial class SpeechService
         IsSpeaking = false;
         IsPaused = false;
         _currentText = string.Empty;
+        _currentStreamNumber = 0;
         if (changed) PlaybackChanged?.Invoke();
     }
 }
