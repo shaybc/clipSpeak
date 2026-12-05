@@ -58,7 +58,7 @@ For persistent accuracy problems, use the standalone diagnostic at `artifacts/di
 
 Some drivers return only the Windows Sound Mapper ID for an open input. The diagnostic labels this as unresolved rather than reporting the mapper as a physical microphone, and separately lists available inputs plus multimedia and communications defaults. These default roles can differ; ClipSpeak does not request the communications role explicitly.
 
-Current version: `1.31.0`
+Current version: `1.32.0`
 
 ## Features
 

@@ -82,7 +82,7 @@ internal sealed partial class DictationPillForm : Form
     {
         var expanded = _previewEnabled && State != DictationPillState.Idle && !IsPlayback;
         _preview.Visible = expanded;
-        ClientSize = new Size(Pixels(expanded ? 420 : IsPlayback ? 310 : 254), Pixels(46) + (expanded ? _labelFont.Height * 5 + Pixels(14) : 0));
+        ClientSize = new Size(Pixels(expanded ? 420 : IsPlayback ? 346 : 254), Pixels(46) + (expanded ? _labelFont.Height * 5 + Pixels(14) : 0));
         _preview.Bounds = new Rectangle(Pixels(14), Pixels(48), ClientSize.Width - Pixels(28), _labelFont.Height * 5);
         if (Visible) Location = KeepVisible(Location);
     }

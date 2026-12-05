@@ -21,6 +21,8 @@ internal sealed class ReadAloudTextForm : Form
         MinimumSize = new Size(400, 220);
         Padding = new Padding(16);
         Font = _readingFont;
+        BackColor = Color.FromArgb(46, 46, 46);
+        ForeColor = Color.FromArgb(235, 235, 235);
         _text.LoadReadingText(text);
         _follow.CheckedChanged += (_, _) => _text.FollowReading = _follow.Checked;
         _text.UserScrolled += () => _follow.Checked = false;
@@ -29,6 +31,17 @@ internal sealed class ReadAloudTextForm : Form
         Controls.Add(_text);
         Controls.Add(toolbar);
         AccessibleDescription = "Text being read aloud. The current word is highlighted. Closing this window does not stop playback.";
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        var darkMode = 1;
+        DwmSetWindowAttribute(Handle, 20, ref darkMode, sizeof(int));
+        var captionColor = ColorTranslator.ToWin32(BackColor);
+        DwmSetWindowAttribute(Handle, 35, ref captionColor, sizeof(int));
+        var textColor = ColorTranslator.ToWin32(ForeColor);
+        DwmSetWindowAttribute(Handle, 36, ref textColor, sizeof(int));
     }
 
     protected override bool ShowWithoutActivation => true;
@@ -42,6 +55,9 @@ internal sealed class ReadAloudTextForm : Form
 
     /// <summary>Highlights a word reported in the original prepared text's UTF-16 coordinates.</summary>
     public void HighlightWord(SpeechWordRange word) => _text.HighlightWord(word);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
     protected override void Dispose(bool disposing)
     {

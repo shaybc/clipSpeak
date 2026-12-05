@@ -8,10 +8,29 @@ internal sealed partial class DictationPillForm
 {
     private ContextMenuStrip? _playbackSpeedMenu;
     private double _playbackSpeed = 1;
+    private bool _readAloudTextVisible;
     private bool IsPlayback => State is DictationPillState.ReadingAloud or DictationPillState.PlaybackPaused;
-    private Rectangle PlaybackSpeedBounds => new(ClientSize.Width - Pixels(138), Pixels(7), Pixels(58), Pixels(32));
+    private Rectangle PlaybackSpeedBounds => new(ClientSize.Width - Pixels(174), Pixels(7), Pixels(58), Pixels(32));
 
-    private Rectangle PlaybackToggleBounds => new(ClientSize.Width - Pixels(76), Pixels(7), Pixels(32), Pixels(32));
+    private Rectangle PlaybackToggleBounds => new(ClientSize.Width - Pixels(112), Pixels(7), Pixels(32), Pixels(32));
+
+    private Rectangle PlaybackStopBounds => new(ClientSize.Width - Pixels(76), Pixels(7), Pixels(32), Pixels(32));
+    private Rectangle PlaybackTextBounds => StopBounds;
+
+    /// <summary>Requests the read-aloud text window to be shown or hidden.</summary>
+    public event Action? PlaybackTextToggleRequested;
+
+    /// <summary>Keeps the chevron direction synchronized with the actual text window visibility.</summary>
+    public bool ReadAloudTextVisible
+    {
+        get => _readAloudTextVisible;
+        set
+        {
+            if (_readAloudTextVisible == value) return;
+            _readAloudTextVisible = value;
+            Invalidate();
+        }
+    }
 
     /// <summary>Requests the current read-aloud session to stop.</summary>
     public event Action? PlaybackStopRequested;
@@ -26,7 +45,7 @@ internal sealed partial class DictationPillForm
     public void ShowPlayback(bool paused, double speed)
     {
         _playbackSpeed = speed;
-        AccessibleDescription = "Read aloud. Click play or pause to resume or pause reading. Click the square to stop reading and hide the pill. Click the speed to change reading speed. Drag the pill to move it.";
+        AccessibleDescription = "Read aloud. Click play or pause to resume or pause reading. Click the square to stop reading and hide the pill. Click the speed to change reading speed. Click the chevron to show or hide the reading text. Drag the pill to move it.";
         ShowStatus(paused ? DictationPillState.PlaybackPaused : DictationPillState.ReadingAloud);
     }
 
@@ -49,8 +68,16 @@ internal sealed partial class DictationPillForm
             graphics.FillRectangle(brush, centre - Pixels(5), middle - Pixels(6), Pixels(3), Pixels(12));
             graphics.FillRectangle(brush, centre + Pixels(2), middle - Pixels(6), Pixels(3), Pixels(12));
         }
-        var stop = StopBounds;
+        var stop = PlaybackStopBounds;
         graphics.FillRectangle(brush, stop.Left + (stop.Width - Pixels(9)) / 2, middle - Pixels(4.5), Pixels(9), Pixels(9));
+        var chevronCentre = PlaybackTextBounds.Left + PlaybackTextBounds.Width / 2;
+        var direction = ReadAloudTextVisible ? -1 : 1;
+        graphics.DrawLines(icon, new Point[]
+        {
+            new(chevronCentre - Pixels(5), middle - direction * Pixels(2)),
+            new(chevronCentre, middle + direction * Pixels(3)),
+            new(chevronCentre + Pixels(5), middle - direction * Pixels(2))
+        });
         TextRenderer.DrawText(graphics, Caption, _labelFont, new Rectangle(Pixels(55), 0, PlaybackSpeedBounds.Left - Pixels(59), Pixels(46)), Color.WhiteSmoke,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
         TextRenderer.DrawText(graphics, _playbackSpeed.ToString("0.##", CultureInfo.InvariantCulture) + "×", _labelFont, PlaybackSpeedBounds, Color.WhiteSmoke,
@@ -60,16 +87,22 @@ internal sealed partial class DictationPillForm
     private void UpdatePlaybackCursor(Point location)
     {
         var toggle = PlaybackToggleBounds.Contains(location);
-        var stop = StopBounds.Contains(location);
+        var stop = PlaybackStopBounds.Contains(location);
+        var text = PlaybackTextBounds.Contains(location);
         var speed = PlaybackSpeedBounds.Contains(location);
-        Cursor = toggle || stop || speed ? Cursors.Hand : Cursors.SizeAll;
-        _toolTip.SetToolTip(this, stop ? "Stop reading and hide" : toggle ? State == DictationPillState.PlaybackPaused ? "Resume reading" : "Pause reading"
+        Cursor = toggle || stop || speed || text ? Cursors.Hand : Cursors.SizeAll;
+        _toolTip.SetToolTip(this, text ? ReadAloudTextVisible ? "Hide reading text" : "Show reading text" : stop ? "Stop reading and hide" : toggle ? State == DictationPillState.PlaybackPaused ? "Resume reading" : "Pause reading"
             : speed ? "Reading speed (approximate)" : "Drag to move");
     }
 
     private bool HandlePlaybackClick(Point location)
     {
-        if (StopBounds.Contains(location))
+        if (PlaybackTextBounds.Contains(location))
+        {
+            PlaybackTextToggleRequested?.Invoke();
+            return true;
+        }
+        if (PlaybackStopBounds.Contains(location))
         {
             PlaybackStopRequested?.Invoke();
             return true;

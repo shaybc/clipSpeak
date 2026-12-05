@@ -31,8 +31,8 @@ internal sealed class ReadAloudTextBox : RichTextBox
         DetectUrls = false;
         BorderStyle = BorderStyle.None;
         ScrollBars = RichTextBoxScrollBars.Vertical;
-        BackColor = Color.FromArgb(250, 250, 250);
-        ForeColor = Color.FromArgb(30, 30, 30);
+        BackColor = Color.FromArgb(46, 46, 46);
+        ForeColor = Color.FromArgb(235, 235, 235);
         AccessibleName = "Text being read aloud";
     }
 
@@ -65,7 +65,7 @@ internal sealed class ReadAloudTextBox : RichTextBox
             SelectionBackColor = BackColor;
         }
         Select(next.Start, next.Length);
-        SelectionBackColor = Color.FromArgb(255, 223, 110);
+        SelectionBackColor = Color.FromArgb(80, 80, 80);
         _highlight = next;
         if (FollowReading)
         {

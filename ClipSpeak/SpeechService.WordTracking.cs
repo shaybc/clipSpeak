@@ -54,7 +54,29 @@ internal sealed partial class SpeechService
 
     private void OnReadingWord(int streamNumber, object streamPosition, int position, int length)
     {
-        if (_disposed || !IsSpeaking || IsPaused || streamNumber != _currentStreamNumber) return;
+        if (IsPaused) return;
+        UpdateReadingWord(streamNumber, position, length);
+    }
+
+    /// <summary>Refreshes the current word when the text view is reopened, including during a pause.</summary>
+    public void RefreshCurrentWord()
+    {
+        if (!IsAvailable || !IsSpeaking) return;
+        var status = _voiceType!.InvokeMember("Status", System.Reflection.BindingFlags.GetProperty, null, _voice, null);
+        try
+        {
+            int Read(string name) => Convert.ToInt32(status!.GetType().InvokeMember(name, System.Reflection.BindingFlags.GetProperty, null, status, null));
+            UpdateReadingWord(Read("CurrentStreamNumber"), Read("InputWordPosition"), Read("InputWordLength"));
+        }
+        finally
+        {
+            if (status is not null && Marshal.IsComObject(status)) Marshal.FinalReleaseComObject(status);
+        }
+    }
+
+    private void UpdateReadingWord(int streamNumber, int position, int length)
+    {
+        if (_disposed || !IsSpeaking || streamNumber != _currentStreamNumber) return;
         if (position < 0 || position >= _currentText.Length || length <= 0) return;
         var start = _currentTextOffset + position;
         if (start >= ReadingText.Length) return;
