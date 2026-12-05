@@ -52,7 +52,7 @@ internal sealed partial class DictationPillForm
     public void ShowPlayback(bool paused, double speed)
     {
         _playbackSpeed = speed;
-        AccessibleDescription = "Read aloud. Click back to restart the sentence, or twice quickly for the previous sentence. Click next to advance a sentence. Click play or pause to resume or pause reading. Click the square to stop reading and hide the pill. Click the speed to change reading speed. Click the chevron to show or hide the reading text. Drag the pill to move it.";
+        AccessibleDescription = "Read aloud. Click back to restart the sentence, or twice quickly for the previous sentence. Click next to advance a sentence. Click play or pause to resume or pause reading. Click the square to stop reading; the pill remains visible when Keep floating pill visible when idle is enabled. Click the speed to change reading speed. Click the chevron to show or hide the reading text. Drag the pill to move it.";
         ShowStatus(paused ? DictationPillState.PlaybackPaused : DictationPillState.ReadingAloud);
     }
 
@@ -114,7 +114,7 @@ internal sealed partial class DictationPillForm
         var text = PlaybackTextBounds.Contains(location);
         var speed = PlaybackSpeedBounds.Contains(location);
         Cursor = previous || next || toggle || stop || speed || text ? Cursors.Hand : Cursors.SizeAll;
-        _toolTip.SetToolTip(this, previous ? "Restart sentence (press twice quickly for previous)" : next ? "Next sentence" : text ? ReadAloudTextVisible ? "Hide reading text" : "Show reading text" : stop ? "Stop reading and hide" : toggle ? State == DictationPillState.PlaybackPaused ? "Resume reading" : "Pause reading"
+        _toolTip.SetToolTip(this, previous ? "Restart sentence (press twice quickly for previous)" : next ? "Next sentence" : text ? ReadAloudTextVisible ? "Hide reading text" : "Show reading text" : stop ? KeepVisibleWhenIdle ? "Stop reading" : "Stop reading and hide" : toggle ? State == DictationPillState.PlaybackPaused ? "Resume reading" : "Pause reading"
             : speed ? "Reading speed (approximate)" : "Drag to move");
     }
 

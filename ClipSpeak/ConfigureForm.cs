@@ -1,6 +1,6 @@
 namespace ClipSpeak;
 
-internal sealed class ConfigureForm : Form
+internal sealed partial class ConfigureForm : Form
 {
     private readonly ComboBox _themeBox;
     private readonly HotkeyBox _readHotkeyBox;
@@ -51,292 +51,59 @@ internal sealed class ConfigureForm : Form
             DictationMode = currentSettings.DictationMode
         };
 
-        Text = "Configure ClipSpeak";
-        FormBorderStyle = FormBorderStyle.FixedDialog;
+        Text = "ClipSpeak Settings";
+        FormBorderStyle = FormBorderStyle.Sizable;
         StartPosition = FormStartPosition.CenterScreen;
         MinimizeBox = false;
-        MaximizeBox = false;
         ShowInTaskbar = false;
-        ClientSize = new Size(440, 802);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        Font = new Font("Segoe UI", 10);
+        ClientSize = new Size(1180, 760);
+        MinimumSize = new Size(1080, 680);
 
-        var readLabel = new Label
-        {
-            Text = "Read clipboard",
-            AutoSize = true,
-            Location = new Point(20, 24)
-        };
-
-        _readHotkeyBox = new HotkeyBox
-        {
-            Hotkey = Settings.ReadHotkey,
-            Location = new Point(170, 20),
-            Width = 240
-        };
-
-        var readSelectionLabel = new Label
-        {
-            Text = "Read selected text",
-            AutoSize = true,
-            Location = new Point(20, 68)
-        };
-
-        _readSelectionHotkeyBox = new HotkeyBox
-        {
-            Hotkey = Settings.ReadSelectionHotkey,
-            Location = new Point(170, 64),
-            Width = 240
-        };
-
-        var stopLabel = new Label
-        {
-            Text = "Pause or stop",
-            AutoSize = true,
-            Location = new Point(20, 112)
-        };
-
-        _stopHotkeyBox = new HotkeyBox
-        {
-            Hotkey = Settings.StopHotkey,
-            Location = new Point(170, 108),
-            Width = 240
-        };
-
-        var dictationLabel = new Label
-        {
-            Text = "Start/stop dictation",
-            AutoSize = true,
-            Location = new Point(20, 156)
-        };
-
-        _dictationHotkeyBox = new HotkeyBox
-        {
-            Hotkey = Settings.DictationHotkey,
-            Location = new Point(170, 152),
-            Width = 240
-        };
-
-        var hint = new Label
-        {
-            Text = "Click a field, then press the hotkey combination.",
-            AutoSize = true,
-            ForeColor = SystemColors.GrayText,
-            Location = new Point(20, 196)
-        };
-
-        var themeLabel = new Label { Text = "Theme", AutoSize = true, Location = new Point(20, 232) };
-        _themeBox = new ComboBox
-        {
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            Location = new Point(170, 228),
-            Width = 240
-        };
+        _readHotkeyBox = new HotkeyBox { Hotkey = Settings.ReadHotkey };
+        _readSelectionHotkeyBox = new HotkeyBox { Hotkey = Settings.ReadSelectionHotkey };
+        _stopHotkeyBox = new HotkeyBox { Hotkey = Settings.StopHotkey };
+        _dictationHotkeyBox = new HotkeyBox { Hotkey = Settings.DictationHotkey };
+        _themeBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
         _themeBox.Items.AddRange(["Dark", "Light"]);
         _themeBox.SelectedIndex = Settings.Theme == AppTheme.Light ? 1 : 0;
-        _themeBox.SelectedIndexChanged += (_, _) => WindowTheme.Apply(this, SelectedTheme);
-
-        _showSelectedTextMouseMenuCheckBox = new CheckBox
-        {
-            Text = "Show ClipSpeak menu on Ctrl + Right Click",
-            AutoSize = true,
-            Checked = Settings.ShowSelectedTextMouseMenu,
-            Location = new Point(20, 268)
-        };
-
-        _suppressUrlReadingCheckBox = new CheckBox
-        {
-            Text = "Don't read URLs aloud",
-            AutoSize = true,
-            Checked = Settings.SuppressUrlReading,
-            Location = new Point(20, 300)
-        };
-
-        _ignoreEmojisCheckBox = new CheckBox
-        {
-            Text = "Ignore emojis when reading aloud",
-            AutoSize = true,
-            Checked = Settings.IgnoreEmojisWhenReading,
-            Location = new Point(20, 332)
-        };
-
-        _ignoreSpecialCharactersCheckBox = new CheckBox
-        {
-            Text = "Ignore special characters (e.g. #, *, @)",
-            AutoSize = true,
-            Checked = Settings.IgnoreSpecialCharactersWhenReading,
-            Location = new Point(20, 364)
-        };
-
-        _skipNonWordsCheckBox = new CheckBox
-        {
-            Text = "Skip hashes and encoded / non-word strings",
-            AutoSize = true,
-            Checked = Settings.SkipNonWordsWhenReading,
-            Location = new Point(20, 396)
-        };
-
-        _showReadAloudTextCheckBox = new CheckBox
-        {
-            Text = "Show read-aloud text window",
-            AutoSize = true,
-            Checked = Settings.ShowReadAloudTextWindow,
-            Location = new Point(20, 428)
-        };
-
-        var highlightColorButton = new Button
-        {
-            Text = "Highlight color�",
-            Location = new Point(254, 424),
-            Size = new Size(128, 26)
-        };
+        _themeBox.SelectedIndexChanged += (_, _) => ApplySettingsTheme();
+        _showSelectedTextMouseMenuCheckBox = SettingCheckBox("Show ClipSpeak menu on Ctrl + Right Click", Settings.ShowSelectedTextMouseMenu);
+        _suppressUrlReadingCheckBox = SettingCheckBox("Don't read URLs aloud", Settings.SuppressUrlReading);
+        _ignoreEmojisCheckBox = SettingCheckBox("Ignore emojis", Settings.IgnoreEmojisWhenReading);
+        _ignoreSpecialCharactersCheckBox = SettingCheckBox("Ignore special characters (e.g. #, *, @)", Settings.IgnoreSpecialCharactersWhenReading);
+        _skipNonWordsCheckBox = SettingCheckBox("Skip hashes and encoded / non-word strings", Settings.SkipNonWordsWhenReading);
+        _showReadAloudTextCheckBox = SettingCheckBox("Show read-aloud text window", Settings.ShowReadAloudTextWindow);
+        _attachReadAloudTextCheckBox = SettingCheckBox("Keep read-aloud text below the pill", Settings.AttachReadAloudTextToPill);
+        _keepPillVisibleCheckBox = SettingCheckBox("Keep floating pill visible when idle", Settings.KeepDictationPillVisibleWhenIdle);
+        _saveDictationAudioCheckBox = SettingCheckBox("Save dictation audio for troubleshooting", Settings.SaveDictationAudioForTroubleshooting);
+        _dictationStartSoundCheckBox = SettingCheckBox("Play sound when dictation starts", Settings.PlayDictationStartSound);
+        _transcriptReadySoundCheckBox = SettingCheckBox("Play sound when transcript is ready to paste", Settings.PlayTranscriptReadySound);
         _highlightColorPreview = new Panel
         {
             BackColor = Color.FromArgb(Settings.ReadAloudHighlightColorArgb),
-            BorderStyle = BorderStyle.FixedSingle,
-            Location = new Point(386, 426),
-            Size = new Size(24, 22),
-            Name = "HighlightColorPreview",
-            AccessibleName = "Read-aloud highlight color"
+            Name = "HighlightColorPreview", BorderStyle = BorderStyle.FixedSingle,
+            Size = new Size(32, 32), AccessibleName = "Read-aloud highlight color"
         };
+        var highlightColorButton = new Button { Text = "Choose color...", AutoSize = true };
         highlightColorButton.Click += (_, _) => SelectHighlightColor();
-
-        _attachReadAloudTextCheckBox = new CheckBox
-        {
-            Text = "Keep read-aloud text below pill",
-            AutoSize = true,
-            Checked = Settings.AttachReadAloudTextToPill,
-            Location = new Point(20, 460)
-        };
-
-        _saveDictationAudioCheckBox = new CheckBox
-        {
-            Text = "Save dictation audio for troubleshooting",
-            AutoSize = true,
-            Checked = Settings.SaveDictationAudioForTroubleshooting,
-            Location = new Point(20, 492)
-        };
-
-        var diagnosticAudioHint = new Label
-        {
-            Text = "Keeps only the latest WAV (replaced each time).\n%AppData%\\ClipSpeak\\Diagnostics\\latest-dictation.wav",
-            AutoSize = true,
-            ForeColor = SystemColors.GrayText,
-            Location = new Point(20, 520)
-        };
-
-        var backendLabel = new Label
-        {
-            Text = "Dictation engine",
-            AutoSize = true,
-            Location = new Point(20, 568)
-        };
-
-        _dictationBackendBox = new ComboBox
-        {
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            Location = new Point(170, 564),
-            Width = 240
-        };
+        _dictationBackendBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
         _dictationBackendBox.Items.AddRange(["Windows speech recognition", "Whisper.cpp (English, CPU)"]);
         _dictationBackendBox.SelectedIndex = Settings.DictationBackend == SpeechRecognitionBackend.WhisperCpp ? 1 : 0;
-
-        _keepPillVisibleCheckBox = new CheckBox
-        {
-            Text = "Keep floating pill visible when idle",
-            AutoSize = true,
-            Checked = Settings.KeepDictationPillVisibleWhenIdle,
-            Location = new Point(20, 608)
-        };
-
-        var dictationModeLabel = new Label
-        {
-            Text = "Dictation output",
-            AutoSize = true,
-            Location = new Point(20, 644)
-        };
-        _dictationModeBox = new ComboBox
-        {
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            Location = new Point(20, 668),
-            Width = 390
-        };
+        _dictationModeBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
         _dictationModeBox.Items.AddRange([
-            "Clipboard at end",
-            "Live pill preview + clipboard at end",
-            "Focused application at end",
-            "Live finalized chunks into focused app"
+            "Clipboard at end", "Live pill preview + clipboard at end",
+            "Focused application at end", "Live finalized chunks into focused app"
         ]);
         _dictationModeBox.SelectedIndex = Math.Clamp((int)Settings.DictationMode, 0, 3);
-
-        _dictationStartSoundCheckBox = new CheckBox
-        {
-            Text = "Play sound when dictation starts",
-            AutoSize = true,
-            Checked = Settings.PlayDictationStartSound,
-            Location = new Point(20, 696)
-        };
-
-        _transcriptReadySoundCheckBox = new CheckBox
-        {
-            Text = "Play sound when transcript is ready to paste",
-            AutoSize = true,
-            Checked = Settings.PlayTranscriptReadySound,
-            Location = new Point(20, 726)
-        };
-
-        var saveButton = new Button
-        {
-            Text = "Save",
-            DialogResult = DialogResult.OK,
-            Location = new Point(254, 758),
-            Size = new Size(75, 28)
-        };
+        var saveButton = new Button { Text = "Save changes", DialogResult = DialogResult.OK, Name = "SaveSettingsButton" };
         saveButton.Click += (_, _) => SaveSettings();
-
-        var cancelButton = new Button
-        {
-            Text = "Cancel",
-            DialogResult = DialogResult.Cancel,
-            Location = new Point(335, 758),
-            Size = new Size(75, 28)
-        };
-
+        var cancelButton = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel };
         AcceptButton = saveButton;
         CancelButton = cancelButton;
-
-        Controls.AddRange([
-            readLabel,
-            _readHotkeyBox,
-            readSelectionLabel,
-            _readSelectionHotkeyBox,
-            stopLabel,
-            _stopHotkeyBox,
-            dictationLabel,
-            _dictationHotkeyBox,
-            hint,
-            themeLabel,
-            _themeBox,
-            _showSelectedTextMouseMenuCheckBox,
-            _suppressUrlReadingCheckBox,
-            _ignoreEmojisCheckBox,
-            _ignoreSpecialCharactersCheckBox,
-            _skipNonWordsCheckBox,
-            _showReadAloudTextCheckBox,
-            highlightColorButton,
-            _highlightColorPreview,
-            _attachReadAloudTextCheckBox,
-            _saveDictationAudioCheckBox,
-            diagnosticAudioHint,
-            backendLabel,
-            _dictationBackendBox,
-            _keepPillVisibleCheckBox,
-            dictationModeLabel,
-            _dictationModeBox,
-            _dictationStartSoundCheckBox,
-            _transcriptReadySoundCheckBox,
-            saveButton,
-            cancelButton
-        ]);
-        WindowTheme.Apply(this, SelectedTheme);
+        BuildSettingsLayout(saveButton, cancelButton, highlightColorButton);
+        ApplySettingsTheme();
     }
 
     private AppTheme SelectedTheme => _themeBox.SelectedIndex == 1 ? AppTheme.Light : AppTheme.Dark;
@@ -344,7 +111,11 @@ internal sealed class ConfigureForm : Form
     private void SelectHighlightColor()
     {
         using var dialog = new ColorDialog { Color = _highlightColorPreview.BackColor, FullOpen = true };
-        if (dialog.ShowDialog(this) == DialogResult.OK) _highlightColorPreview.BackColor = dialog.Color;
+        if (dialog.ShowDialog(this) == DialogResult.OK)
+        {
+            _highlightColorPreview.BackColor = dialog.Color;
+            UpdateAppearancePreview();
+        }
     }
 
     private void SaveSettings()
@@ -359,6 +130,7 @@ internal sealed class ConfigureForm : Form
 
         if (hotkeys.Any(hotkey => !hotkey.IsValid))
         {
+            SelectSettingsPage("Shortcuts");
             MessageBox.Show(this, "All hotkeys need a modifier and a key.", "ClipSpeak", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             DialogResult = DialogResult.None;
             return;
@@ -366,6 +138,7 @@ internal sealed class ConfigureForm : Form
 
         if (hotkeys.Distinct().Count() != hotkeys.Length)
         {
+            SelectSettingsPage("Shortcuts");
             MessageBox.Show(this, "Choose different hotkeys for each action.", "ClipSpeak", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             DialogResult = DialogResult.None;
             return;

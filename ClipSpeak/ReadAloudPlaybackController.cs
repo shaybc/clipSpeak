@@ -40,7 +40,7 @@ internal sealed class ReadAloudPlaybackController : IDisposable
     private void StopPlayback()
     {
         _speech.Stop();
-        _pill.Hide();
+        if (!_pill.KeepVisibleWhenIdle) _pill.Hide();
     }
 
     private void UpdatePlayback()
