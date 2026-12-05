@@ -11,6 +11,7 @@ internal sealed class ConfigureForm : Form
     private readonly CheckBox _ignoreEmojisCheckBox;
     private readonly CheckBox _ignoreSpecialCharactersCheckBox;
     private readonly CheckBox _showReadAloudTextCheckBox;
+    private readonly CheckBox _attachReadAloudTextCheckBox;
     private readonly CheckBox _saveDictationAudioCheckBox;
     private readonly ComboBox _dictationBackendBox;
     private readonly CheckBox _keepPillVisibleCheckBox;
@@ -29,6 +30,7 @@ internal sealed class ConfigureForm : Form
             ShowSelectedTextMouseMenu = currentSettings.ShowSelectedTextMouseMenu,
             SuppressUrlReading = currentSettings.SuppressUrlReading,
             ShowReadAloudTextWindow = currentSettings.ShowReadAloudTextWindow,
+            AttachReadAloudTextToPill = currentSettings.AttachReadAloudTextToPill,
             IgnoreEmojisWhenReading = currentSettings.IgnoreEmojisWhenReading,
             IgnoreSpecialCharactersWhenReading = currentSettings.IgnoreSpecialCharactersWhenReading,
             SaveDictationAudioForTroubleshooting = currentSettings.SaveDictationAudioForTroubleshooting,
@@ -44,7 +46,7 @@ internal sealed class ConfigureForm : Form
         MinimizeBox = false;
         MaximizeBox = false;
         ShowInTaskbar = false;
-        ClientSize = new Size(440, 698);
+        ClientSize = new Size(440, 730);
 
         var readLabel = new Label
         {
@@ -150,12 +152,20 @@ internal sealed class ConfigureForm : Form
             Location = new Point(20, 356)
         };
 
+        _attachReadAloudTextCheckBox = new CheckBox
+        {
+            Text = "Keep read-aloud text below pill",
+            AutoSize = true,
+            Checked = Settings.AttachReadAloudTextToPill,
+            Location = new Point(20, 388)
+        };
+
         _saveDictationAudioCheckBox = new CheckBox
         {
             Text = "Save dictation audio for troubleshooting",
             AutoSize = true,
             Checked = Settings.SaveDictationAudioForTroubleshooting,
-            Location = new Point(20, 388)
+            Location = new Point(20, 420)
         };
 
         var diagnosticAudioHint = new Label
@@ -163,20 +173,20 @@ internal sealed class ConfigureForm : Form
             Text = "Keeps only the latest WAV (replaced each time).\n%AppData%\\ClipSpeak\\Diagnostics\\latest-dictation.wav",
             AutoSize = true,
             ForeColor = SystemColors.GrayText,
-            Location = new Point(20, 416)
+            Location = new Point(20, 448)
         };
 
         var backendLabel = new Label
         {
             Text = "Dictation engine",
             AutoSize = true,
-            Location = new Point(20, 464)
+            Location = new Point(20, 496)
         };
 
         _dictationBackendBox = new ComboBox
         {
             DropDownStyle = ComboBoxStyle.DropDownList,
-            Location = new Point(170, 460),
+            Location = new Point(170, 492),
             Width = 240
         };
         _dictationBackendBox.Items.AddRange(["Windows speech recognition", "Whisper.cpp (English, CPU)"]);
@@ -187,19 +197,19 @@ internal sealed class ConfigureForm : Form
             Text = "Keep floating pill visible when idle",
             AutoSize = true,
             Checked = Settings.KeepDictationPillVisibleWhenIdle,
-            Location = new Point(20, 504)
+            Location = new Point(20, 536)
         };
 
         var dictationModeLabel = new Label
         {
             Text = "Dictation output",
             AutoSize = true,
-            Location = new Point(20, 540)
+            Location = new Point(20, 572)
         };
         _dictationModeBox = new ComboBox
         {
             DropDownStyle = ComboBoxStyle.DropDownList,
-            Location = new Point(20, 564),
+            Location = new Point(20, 596),
             Width = 390
         };
         _dictationModeBox.Items.AddRange([
@@ -214,7 +224,7 @@ internal sealed class ConfigureForm : Form
         {
             Text = "Save",
             DialogResult = DialogResult.OK,
-            Location = new Point(254, 654),
+            Location = new Point(254, 686),
             Size = new Size(75, 28)
         };
         saveButton.Click += (_, _) => SaveSettings();
@@ -223,7 +233,7 @@ internal sealed class ConfigureForm : Form
         {
             Text = "Cancel",
             DialogResult = DialogResult.Cancel,
-            Location = new Point(335, 654),
+            Location = new Point(335, 686),
             Size = new Size(75, 28)
         };
 
@@ -245,6 +255,7 @@ internal sealed class ConfigureForm : Form
             _ignoreEmojisCheckBox,
             _ignoreSpecialCharactersCheckBox,
             _showReadAloudTextCheckBox,
+            _attachReadAloudTextCheckBox,
             _saveDictationAudioCheckBox,
             diagnosticAudioHint,
             backendLabel,
@@ -290,6 +301,7 @@ internal sealed class ConfigureForm : Form
             ShowSelectedTextMouseMenu = _showSelectedTextMouseMenuCheckBox.Checked,
             SuppressUrlReading = _suppressUrlReadingCheckBox.Checked,
             ShowReadAloudTextWindow = _showReadAloudTextCheckBox.Checked,
+            AttachReadAloudTextToPill = _attachReadAloudTextCheckBox.Checked,
             IgnoreEmojisWhenReading = _ignoreEmojisCheckBox.Checked,
             IgnoreSpecialCharactersWhenReading = _ignoreSpecialCharactersCheckBox.Checked,
             SaveDictationAudioForTroubleshooting = _saveDictationAudioCheckBox.Checked,

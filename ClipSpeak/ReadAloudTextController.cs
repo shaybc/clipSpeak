@@ -10,6 +10,8 @@ internal sealed class ReadAloudTextController : IDisposable
     private int _sessionId = -1;
     private bool _showForSession;
     private bool _enabled;
+    private bool _attachToPill;
+    private bool _positioning;
 
     /// <summary>Observes speech playback and word boundaries on the owning UI thread.</summary>
     public ReadAloudTextController(SpeechService speech) : this(speech, null) { }
@@ -19,7 +21,12 @@ internal sealed class ReadAloudTextController : IDisposable
     {
         _speech = speech;
         _pill = pill;
-        if (_pill is not null) _pill.PlaybackTextToggleRequested += ToggleWindow;
+        if (_pill is not null)
+        {
+            _pill.PlaybackTextToggleRequested += ToggleWindow;
+            _pill.LocationChanged += UpdateAttachedPosition;
+            _pill.SizeChanged += UpdateAttachedPosition;
+        }
         _speech.PlaybackChanged += UpdatePlayback;
         _speech.WordChanged += UpdateWord;
     }
@@ -39,6 +46,18 @@ internal sealed class ReadAloudTextController : IDisposable
             }
             if (!value) _window?.Close();
             UpdatePlayback();
+        }
+    }
+
+    /// <summary>Positions the text window below the pill and follows pill movement only when enabled.</summary>
+    public bool AttachToPill
+    {
+        get => _attachToPill;
+        set
+        {
+            if (_attachToPill == value) return;
+            _attachToPill = value;
+            UpdateAttachedPosition(this, EventArgs.Empty);
         }
     }
 
@@ -66,6 +85,7 @@ internal sealed class ReadAloudTextController : IDisposable
         if (_window is null)
         {
             _window = new ReadAloudTextForm(_speech.ReadingText);
+            _window.SizeChanged += UpdateAttachedPosition;
             _window.FormClosed += (_, _) =>
             {
                 _showForSession = false;
@@ -78,7 +98,13 @@ internal sealed class ReadAloudTextController : IDisposable
         {
             _speech.TrackWords = true;
             _speech.RefreshCurrentWord();
+            if (AttachToPill && _pill is not null)
+            {
+                _window.StartPosition = FormStartPosition.Manual;
+                PositionAttachedWindow();
+            }
             _window.Show();
+            UpdateAttachedPosition(this, EventArgs.Empty);
             _window.HighlightWord(_speech.CurrentWord);
         }
         _window.SetPaused(_speech.IsPaused);
@@ -91,6 +117,25 @@ internal sealed class ReadAloudTextController : IDisposable
         _sessionId = _speech.ReadingSessionId;
         _showForSession = _window?.Visible != true;
         UpdatePlayback();
+    }
+
+    private void UpdateAttachedPosition(object? sender, EventArgs e)
+    {
+        if (_window?.Visible == true) PositionAttachedWindow();
+    }
+
+    private void PositionAttachedWindow()
+    {
+        if (!AttachToPill || _positioning || _pill is null || _window is null) return;
+        _positioning = true;
+        try
+        {
+            ReadAloudTextPlacement.PositionBelowPill(_pill, _window);
+        }
+        finally
+        {
+            _positioning = false;
+        }
     }
 
     private void UpdateChevron(bool visible)
@@ -108,7 +153,12 @@ internal sealed class ReadAloudTextController : IDisposable
     {
         _speech.PlaybackChanged -= UpdatePlayback;
         _speech.WordChanged -= UpdateWord;
-        if (_pill is not null) _pill.PlaybackTextToggleRequested -= ToggleWindow;
+        if (_pill is not null)
+        {
+            _pill.PlaybackTextToggleRequested -= ToggleWindow;
+            _pill.LocationChanged -= UpdateAttachedPosition;
+            _pill.SizeChanged -= UpdateAttachedPosition;
+        }
         _window?.Close();
         _speech.TrackWords = false;
         UpdateChevron(false);

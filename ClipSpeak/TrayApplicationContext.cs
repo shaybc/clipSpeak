@@ -31,7 +31,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         _settings = AppSettings.Load();
         _readAloudPlayback = new ReadAloudPlaybackController(_speech, _dictationPill);
-        _readAloudText = new ReadAloudTextController(_speech, _dictationPill) { Enabled = _settings.ShowReadAloudTextWindow };
+        _readAloudText = new ReadAloudTextController(_speech, _dictationPill)
+        {
+            AttachToPill = _settings.AttachReadAloudTextToPill,
+            Enabled = _settings.ShowReadAloudTextWindow
+        };
         _dictationPill.SavedPosition = _settings.DictationPillPosition;
         _dictationPill.UserPositionChanged += (_, _) => SaveDictationPillPosition();
         _appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
@@ -131,6 +135,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         _settings = dialog.Settings;
         _settings.Save();
+        _readAloudText.AttachToPill = _settings.AttachReadAloudTextToPill;
         _readAloudText.Enabled = _settings.ShowReadAloudTextWindow;
         _dictation.SaveDiagnosticAudio = _settings.SaveDictationAudioForTroubleshooting;
         _dictationPill.KeepVisibleWhenIdle = _settings.KeepDictationPillVisibleWhenIdle;
