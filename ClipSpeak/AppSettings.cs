@@ -12,6 +12,8 @@ internal sealed class AppSettings
     public HotkeyDefinition DictationHotkey { get; set; } = new(Keys.D, HotkeyModifiers.Control | HotkeyModifiers.Alt);
     public bool ShowSelectedTextMouseMenu { get; set; } = true;
     public bool SuppressUrlReading { get; set; }
+    public bool IgnoreEmojisWhenReading { get; set; }
+    public bool IgnoreSpecialCharactersWhenReading { get; set; }
     public bool SaveDictationAudioForTroubleshooting { get; set; }
     public SpeechRecognitionBackend DictationBackend { get; set; } = SpeechRecognitionBackend.WhisperCpp;
     public System.Drawing.Point? DictationPillPosition { get; set; }

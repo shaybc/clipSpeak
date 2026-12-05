@@ -89,6 +89,9 @@ internal sealed class DictationPillForm : Form
     /// <summary>Raised when the visible recording stop control is clicked.</summary>
     public event EventHandler? StopRequested;
 
+    /// <summary>Raised when the recording should be discarded without final transcription.</summary>
+    public event EventHandler? CancelRequested;
+
     /// <summary>Raised when the idle microphone control is clicked.</summary>
     public event EventHandler? StartRequested;
 
@@ -131,7 +134,7 @@ internal sealed class DictationPillForm : Form
         _preview.CopyRequested += text => CopyTranscriptRequested?.Invoke(text);
         _preview.DismissRequested += DismissPreview;
         Controls.Add(_preview);
-        AccessibleDescription = "Dictation progress. Drag the pill to move it. Click the idle microphone to start; during recording, click the square to stop. Click the idle speaker to read selected text. The dictation shortcut also starts and stops recording.";
+        AccessibleDescription = "Dictation progress. Drag the pill to move it. Click the idle microphone to start; during recording, click the square to stop or the X to cancel. Click the idle speaker to read selected text. The dictation shortcut also starts and stops recording.";
         _animation.Tick += (_, _) =>
         {
             if (!HoldPreview && !_dragging && _dismissAt != 0 && Environment.TickCount64 >= _dismissAt)
@@ -208,6 +211,8 @@ internal sealed class DictationPillForm : Form
     private int Pixels(double value) => (int)Math.Round(value * DeviceDpi / 96.0);
 
     private Rectangle SpeakerBounds => new(ClientSize.Width - Pixels(76), Pixels(7), Pixels(32), Pixels(32));
+
+    private Rectangle CancelBounds => new(ClientSize.Width - Pixels(76), Pixels(7), Pixels(32), Pixels(32));
 
     private Rectangle StopBounds => new(ClientSize.Width - Pixels(40), Pixels(7), Pixels(32), Pixels(32));
 
@@ -308,15 +313,15 @@ internal sealed class DictationPillForm : Form
                 graphics.DrawEllipse(marker, Pixels(31), middle + Pixels(6), Pixels(2), Pixels(2));
             }
         }
-        if (CanDismissPreview)
+        if (CanDismissPreview || State == DictationPillState.Listening)
         {
-            var close = StopBounds;
+            var close = CanDismissPreview ? StopBounds : CancelBounds;
             var centre = close.Left + close.Width / 2;
             using var cross = new Pen(Color.FromArgb(235, 235, 235), Pixels(2)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
             graphics.DrawLine(cross, centre - Pixels(4), middle - Pixels(4), centre + Pixels(4), middle + Pixels(4));
             graphics.DrawLine(cross, centre - Pixels(4), middle + Pixels(4), centre + Pixels(4), middle - Pixels(4));
         }
-        var textWidth = ClientSize.Width - Pixels(State == DictationPillState.Idle ? 140 : CanDismissPreview || State == DictationPillState.Listening ? 104 : 78);
+        var textWidth = ClientSize.Width - Pixels(State is DictationPillState.Idle or DictationPillState.Listening ? 140 : CanDismissPreview ? 104 : 78);
         TextRenderer.DrawText(graphics, Caption, _labelFont, new Rectangle(Pixels(64), 0, textWidth, Pixels(46)), Color.FromArgb(240, 240, 240), TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
     }
 
@@ -337,8 +342,9 @@ internal sealed class DictationPillForm : Form
         }
         var readSelection = State == DictationPillState.Idle && SpeakerBounds.Contains(e.Location);
         var action = (CanDismissPreview || State is DictationPillState.Idle or DictationPillState.Listening) && StopBounds.Contains(e.Location);
-        Cursor = action || readSelection ? Cursors.Hand : Cursors.SizeAll;
-        _toolTip.SetToolTip(this, readSelection ? "Read selected text" : action ? CanDismissPreview ? "Dismiss transcript" : State == DictationPillState.Idle ? "Start recording" : "Stop recording" : "Drag to move");
+        var cancel = State == DictationPillState.Listening && CancelBounds.Contains(e.Location);
+        Cursor = action || readSelection || cancel ? Cursors.Hand : Cursors.SizeAll;
+        _toolTip.SetToolTip(this, cancel ? "Cancel recording" : readSelection ? "Read selected text" : action ? CanDismissPreview ? "Dismiss transcript" : State == DictationPillState.Idle ? "Start recording" : "Stop recording" : "Drag to move");
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
@@ -358,6 +364,11 @@ internal sealed class DictationPillForm : Form
         if (State == DictationPillState.Idle && StopBounds.Contains(e.Location))
         {
             StartRequested?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+        if (State == DictationPillState.Listening && CancelBounds.Contains(e.Location))
+        {
+            CancelRequested?.Invoke(this, EventArgs.Empty);
             return;
         }
         if (State == DictationPillState.Listening && StopBounds.Contains(e.Location))

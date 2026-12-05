@@ -27,6 +27,10 @@ internal static class SpeechTextSanitizer
         @"(?<![\w:/\\])(?:[A-Za-z]:|\\\\[^\\/\s]+[\\/][^\\/\s]+|/)[^\r\n<>""|]*[\\/](?<file>[^\\/\r\n<>:""|?*]+\.[A-Za-z0-9]{1,12})",
         RegexOptions.Compiled);
 
+    private static readonly Regex ForwardPathRegex = new(
+        @"(?<![\w:/\\])(?:[A-Za-z]:/|\.{1,2}/|/)?(?:[^\s/\\<>""'():?*|]+/)+(?<file>[^\s/\\<>""'():?*|]+)[/]?",
+        RegexOptions.Compiled);
+
     private static readonly Regex BareUrlRegex = new(
         @"\b(?:https?://|www\.)[^\s<>()]+",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -39,9 +43,10 @@ internal static class SpeechTextSanitizer
     {
         var sanitizedText = HtmlAnchorRegex.Replace(text, match => LinkTextOrUrlReplacement(match.Groups["text"].Value));
         sanitizedText = MarkdownLinkRegex.Replace(sanitizedText, match => LinkTextOrUrlReplacement(match.Groups["text"].Value));
-        sanitizedText = MarkdownAutolinkRegex.Replace(sanitizedText, UrlReplacement);
-        sanitizedText = BareUrlRegex.Replace(sanitizedText, ReplaceBareUrl);
+        sanitizedText = MarkdownAutolinkRegex.Replace(sanitizedText, match => ReplaceBareUrl(match.Value.Trim('<', '>').Trim()));
+        sanitizedText = BareUrlRegex.Replace(sanitizedText, match => ReplaceBareUrl(match.Value));
         sanitizedText = FileUriRegex.Replace(sanitizedText, ReplaceFilePath);
+        sanitizedText = ForwardPathRegex.Replace(sanitizedText, match => ReplaceFilePath(match) + GetTrailingPunctuation(match.Groups["file"].Value));
         return FilePathRegex.Replace(sanitizedText, ReplaceFilePath);
     }
 
@@ -57,9 +62,18 @@ internal static class SpeechTextSanitizer
         return TrimTrailingPunctuation(match.Groups["file"].Value);
     }
 
-    private static string ReplaceBareUrl(Match match)
+    private static string ReplaceBareUrl(string text)
     {
-        return UrlReplacement + GetTrailingPunctuation(match.Value);
+        var punctuation = GetTrailingPunctuation(text);
+        var address = TrimTrailingPunctuation(text);
+        if (!address.StartsWith("http", StringComparison.OrdinalIgnoreCase)) address = "https://" + address;
+        if (Uri.TryCreate(address, UriKind.Absolute, out var uri))
+        {
+            var path = uri.AbsolutePath.TrimEnd('/');
+            if (path.Length > 0)
+                return Uri.UnescapeDataString(path[(path.LastIndexOf('/') + 1)..]) + punctuation;
+        }
+        return UrlReplacement + punctuation;
     }
 
     private static string TrimTrailingPunctuation(string text)

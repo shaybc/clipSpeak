@@ -18,6 +18,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly CancellationTokenSource _dictationShutdown = new();
     private ToolStripItem? _dictationMenuItem;
     private bool _dictating;
+    private bool _dictationCanceled;
     private bool _showDictationPreview;
     private bool _publishingDictation;
     private bool _exiting;
@@ -63,6 +64,15 @@ internal sealed class TrayApplicationContext : ApplicationContext
             catch (OperationCanceledException) when (_exiting) { }
         };
         _dictationPill.ReadSelectionRequested += (_, _) => { if (!_exiting) ReadSelectedTextAloud(); };
+        _dictationPill.CancelRequested += (_, _) =>
+        {
+            if (_exiting || !_dictating || _dictationPill.State != DictationPillState.Listening) return;
+            _dictationCanceled = true;
+            _showDictationPreview = false;
+            _dictation.Cancel();
+            _dictationPill.BeginPreview(false);
+            _dictationPill.ShowStatus(DictationPillState.Idle);
+        };
         _dictationPill.StopRequested += (_, _) => ToggleDictation();
         _dictationPill.StartRequested += (_, _) => { if (!_dictating) ToggleDictation(); };
         _dictationPill.KeepVisibleWhenIdle = _settings.KeepDictationPillVisibleWhenIdle;
@@ -191,6 +201,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
 
         _dictating = true;
+        _dictationCanceled = false;
         FocusedTextWriter? target = null;
         var mode = _settings.DictationMode;
         var streaming = mode is DictationMode.LivePreviewAndClipboard or DictationMode.LiveFocusedApplication;
@@ -254,7 +265,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             ShowBalloon(copied ? "Dictation copied" : "Could not copy dictation",
                 AppendDiagnosticAudioNotice(copied ? "Paste the text anywhere with Ctrl + V." : "The clipboard is busy. Please try dictation again."));
         }
-        catch (OperationCanceledException) when (_exiting) { }
+        catch (OperationCanceledException) when (_exiting || _dictationCanceled) { }
         catch (Exception ex)
         {
             if (!_exiting)
@@ -380,7 +391,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private string PrepareTextForSpeech(string text)
     {
-        return _settings.SuppressUrlReading ? SpeechTextSanitizer.SuppressUrls(text) : text;
+        var preparedText = _settings.SuppressUrlReading ? SpeechTextSanitizer.SuppressUrls(text) : text;
+        return SpeechCharacterFilter.Filter(preparedText, _settings.IgnoreEmojisWhenReading, _settings.IgnoreSpecialCharactersWhenReading);
     }
 
     private void StopReading()

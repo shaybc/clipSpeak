@@ -10,6 +10,7 @@ internal sealed class SpeechRecognitionService : IDisposable
 {
     private readonly CancellationTokenSource _shutdown = new();
     private TaskCompletionSource? _stop;
+    private CancellationTokenSource? _sessionCancellation;
     private bool _disposed;
     private volatile bool _saveDiagnosticAudio;
 
@@ -52,6 +53,9 @@ internal sealed class SpeechRecognitionService : IDisposable
     /// <summary>Requests the active recording to stop; repeated requests are harmless.</summary>
     public void Stop() => _stop?.TrySetResult();
 
+    /// <summary>Discards active capture and cancels any remaining transcription.</summary>
+    public void Cancel() => _sessionCancellation?.Cancel();
+
     /// <summary>Runs one offline session, returning only finalized text; errors preserve the clipboard.</summary>
     public async Task<string> ListenAsync()
     {
@@ -62,13 +66,15 @@ internal sealed class SpeechRecognitionService : IDisposable
         var chunkHandler = FinalizedChunkHandler;
         var sessionId = Interlocked.Increment(ref _sessionId);
         var stop = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var sessionCancellation = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
+        _sessionCancellation = sessionCancellation;
         _stop = stop;
         StateChanged?.Invoke("Starting dictation");
         try
         {
             return await Task.Run(async () =>
             {
-                var token = _shutdown.Token;
+                var token = sessionCancellation.Token;
                 using var engine = backend == SpeechRecognitionBackend.Windows ? OpenWindowsRecognizer() : null;
                 using var whisper = backend == SpeechRecognitionBackend.WhisperCpp ? new WhisperSpeechRecognizer() : null;
                 if (engine is null && whisper is null) throw new InvalidOperationException("Choose a valid dictation engine in Configure.");
@@ -139,6 +145,7 @@ internal sealed class SpeechRecognitionService : IDisposable
         }
         finally
         {
+            _sessionCancellation = null;
             _stop = null;
         }
     }
@@ -149,7 +156,7 @@ internal sealed class SpeechRecognitionService : IDisposable
     {
         _context?.Post(_ =>
         {
-            if (!_disposed && sessionId == _sessionId) TranscriptUpdated?.Invoke(update);
+            if (!_disposed && _sessionCancellation?.IsCancellationRequested == false && sessionId == _sessionId) TranscriptUpdated?.Invoke(update);
         }, null);
     }
 
@@ -197,7 +204,12 @@ internal sealed class SpeechRecognitionService : IDisposable
 
     private void PostState(string state)
     {
-        _context?.Post(_ => { if (!_disposed) StateChanged?.Invoke(state); }, null);
+        var sessionId = _sessionId;
+        _context?.Post(_ =>
+        {
+            if (!_disposed && sessionId == _sessionId && _sessionCancellation?.IsCancellationRequested == false)
+                StateChanged?.Invoke(state);
+        }, null);
     }
 
     private static async Task<string> RecognizeAsync(SpeechRecognitionEngine engine, Stream audio, CancellationToken token)
