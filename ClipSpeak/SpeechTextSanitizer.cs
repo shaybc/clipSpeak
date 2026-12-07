@@ -12,27 +12,23 @@ internal static class SpeechTextSanitizer
         RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
 
     private static readonly Regex MarkdownLinkRegex = new(
-        @"(?<!!)\[(?<text>[^\]\r\n]*)\]\(\s*(?:(?:https?://|www\.|file:///|[A-Za-z]:[\\/]|\\\\|/)[^)]*)(?:\s+""[^""]*"")?\s*\)",
+        @"(?<!!)\[(?<text>[^\]\r\n]*)\]\(\s*(?:(?:(?:https?|ftp)://|www\.|file:///|[A-Za-z]:[\\/]|\\\\|/)[^)]*)(?:\s+""[^""]*"")?\s*\)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static readonly Regex MarkdownAutolinkRegex = new(
-        @"<\s*(?:https?://|www\.)[^\s>]+\s*>",
+        @"<\s*(?:(?:https?|ftp)://|www\.)[^\s>]+\s*>",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static readonly Regex FileUriRegex = new(
-        @"<?\bfile:///(?<path>[^\s<>""']*[\\/](?<file>[^\\/\s<>""']+\.[A-Za-z0-9]{1,12}))>?",
+        @"<?\bfile:///(?<path>(?:[^\\/\s<>""']+[\\/])*(?<file>[^\\/\s<>""']+))[\\/]*>?",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static readonly Regex FilePathRegex = new(
-        @"(?<![\w:/\\])(?:[A-Za-z]:|\\\\[^\\/\s]+[\\/][^\\/\s]+|/)[^\r\n<>""|]*[\\/](?<file>[^\\/\r\n<>:""|?*]+\.[A-Za-z0-9]{1,12})",
-        RegexOptions.Compiled);
-
-    private static readonly Regex ForwardPathRegex = new(
-        @"(?<![\w:/\\])(?:[A-Za-z]:/|\.{1,2}/|/)?(?:[^\s/\\<>""'():?*|]+/)+(?<file>[^\s/\\<>""'():?*|]+)[/]?",
+        @"(?<![\w:/\\])(?<prefix>[A-Za-z]:[\\/]|\\\\|\.{1,2}[\\/]|/)?(?:[^\s/\\<>""'():?*|]+[\\/])*(?<file>[^\s/\\<>""'():?*|]+)[\\/]*",
         RegexOptions.Compiled);
 
     private static readonly Regex BareUrlRegex = new(
-        @"\b(?:https?://|www\.)[^\s<>()]+",
+        @"\b(?:(?:https?|ftp)://|www\.)[^\s<>()]+",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static readonly Regex HtmlTagRegex = new(
@@ -45,9 +41,13 @@ internal static class SpeechTextSanitizer
         sanitizedText = MarkdownLinkRegex.Replace(sanitizedText, match => LinkTextOrUrlReplacement(match.Groups["text"].Value));
         sanitizedText = MarkdownAutolinkRegex.Replace(sanitizedText, match => ReplaceBareUrl(match.Value.Trim('<', '>').Trim()));
         sanitizedText = BareUrlRegex.Replace(sanitizedText, match => ReplaceBareUrl(match.Value));
-        sanitizedText = FileUriRegex.Replace(sanitizedText, ReplaceFilePath);
-        sanitizedText = ForwardPathRegex.Replace(sanitizedText, match => ReplaceFilePath(match) + GetTrailingPunctuation(match.Groups["file"].Value));
-        return FilePathRegex.Replace(sanitizedText, ReplaceFilePath);
+        sanitizedText = FileUriRegex.Replace(sanitizedText, match => ReplaceFilePath(match) + GetTrailingPunctuation(match.Groups["file"].Value));
+        // Without a prefix, require multiple contiguous separators or a filename extension to distinguish prose.
+        return FilePathRegex.Replace(sanitizedText, match =>
+            match.Groups["prefix"].Success || match.Value.Count(character => character is '/' or '\\') >= 2
+                || (match.Value.IndexOfAny(new[] { '/', '\\' }) >= 0 && Path.HasExtension(TrimTrailingPunctuation(match.Groups["file"].Value)))
+                ? ReplaceFilePath(match) + GetTrailingPunctuation(match.Groups["file"].Value)
+                : match.Value);
     }
 
     private static string LinkTextOrUrlReplacement(string linkText)
@@ -66,7 +66,8 @@ internal static class SpeechTextSanitizer
     {
         var punctuation = GetTrailingPunctuation(text);
         var address = TrimTrailingPunctuation(text);
-        if (!address.StartsWith("http", StringComparison.OrdinalIgnoreCase)) address = "https://" + address;
+        if (!address.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+            && !address.StartsWith("ftp://", StringComparison.OrdinalIgnoreCase)) address = "https://" + address;
         if (Uri.TryCreate(address, UriKind.Absolute, out var uri))
         {
             var path = uri.AbsolutePath.TrimEnd('/');
