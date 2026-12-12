@@ -29,6 +29,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     public TrayApplicationContext()
     {
+        SelectionReadDiagnostics.Record("app.start", $"version={Application.ProductVersion} os={Environment.OSVersion.Version} is64Bit={Environment.Is64BitProcess}");
         _settings = AppSettings.Load();
         _speech.SetVoicePreferences(_settings.ReadAloudLanguage, _settings.ReadAloudVoices ?? new());
         MenuStyling.Theme = _settings.Theme;
@@ -135,9 +136,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private void ShowConfigureDialog()
     {
+        SelectionReadDiagnostics.Record("configuration.open");
         using var dialog = new ConfigureForm(_settings);
         if (dialog.ShowDialog() != DialogResult.OK)
         {
+            SelectionReadDiagnostics.Record("configuration.cancelled");
             return;
         }
 
@@ -181,6 +184,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private void ShowSelectedTextMouseMenu(Point location, IntPtr targetWindow)
     {
+        SelectionReadDiagnostics.Record("selection.mouseMenu", $"target=0x{targetWindow.ToInt64():X}");
         _selectedTextMouseTargetWindow = targetWindow;
         _selectedTextContextMenu.Show(location);
     }
@@ -417,8 +421,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private void ReadSelectedTextAloud(IntPtr targetWindow)
     {
+        using var diagnostics = SelectionReadDiagnostics.Begin(targetWindow);
         if (_readingSelectedText || _publishingDictation)
         {
+            SelectionReadDiagnostics.Write("request.ignored", $"readingSelectedText={_readingSelectedText} publishingDictation={_publishingDictation}");
             return;
         }
 
@@ -430,23 +436,35 @@ internal sealed class TrayApplicationContext : ApplicationContext
             {
                 text = _selectedText.TryGetSelectedText(targetWindow);
             }
-            catch
+            catch (Exception ex)
             {
+                SelectionReadDiagnostics.Write("capture.unexpectedError", error: ex);
                 ShowBalloon("Could not read selection", "ClipSpeak hit an unexpected error while reading selected text.");
                 return;
             }
 
             if (text is null)
             {
+                SelectionReadDiagnostics.Write("capture.noText.notification");
                 ShowBalloon("No selected text found", "Select text in the focused app, then use the selected-text hotkey.");
                 return;
             }
 
-            _speech.SpeakAsync(PrepareTextForSpeech(text));
+            SelectionReadDiagnostics.Write("speech.prepare.begin", $"characters={text.Length}");
+            var preparedText = PrepareTextForSpeech(text);
+            SelectionReadDiagnostics.Write("speech.begin", $"characters={preparedText.Length} available={_speech.IsAvailable}");
+            _speech.SpeakAsync(preparedText);
+            SelectionReadDiagnostics.Write("speech.returned", $"speaking={_speech.IsSpeaking} paused={_speech.IsPaused}");
+        }
+        catch (Exception ex)
+        {
+            SelectionReadDiagnostics.Write("request.failed", error: ex);
+            throw;
         }
         finally
         {
             _readingSelectedText = false;
+            SelectionReadDiagnostics.Write("request.busyFlag.cleared");
         }
     }
 

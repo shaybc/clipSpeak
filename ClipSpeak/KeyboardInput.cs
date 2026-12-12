@@ -29,17 +29,21 @@ internal static class KeyboardInput
     {
         WaitForPhysicalKeysReleased(VkControl, VkShift, VkMenu, VkLWin, VkRWin, VkR, VkC);
         Thread.Sleep(35);
+        SelectionReadDiagnostics.Write("input.sendKeys.begin");
         SendKeys.SendWait("^c");
+        SelectionReadDiagnostics.Write("input.sendKeys.end");
     }
 
     public static void WaitForPhysicalKeysReleased(params ushort[] virtualKeys)
     {
+        SelectionReadDiagnostics.Write("input.keyRelease.begin", $"pressedKeys={string.Join(",", virtualKeys.Where(IsKeyPressed))}");
         var deadline = Environment.TickCount64 + 800;
         while (Environment.TickCount64 < deadline && virtualKeys.Any(IsKeyPressed))
         {
             Thread.Sleep(25);
             Application.DoEvents();
         }
+        SelectionReadDiagnostics.Write("input.keyRelease.end", $"pressedKeys={string.Join(",", virtualKeys.Where(IsKeyPressed))}");
     }
 
     private static bool IsKeyPressed(ushort virtualKey)
@@ -49,7 +53,11 @@ internal static class KeyboardInput
 
     private static void SendKeyboardInputs(params Input[] inputs)
     {
-        if (SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>()) != inputs.Length)
+        SelectionReadDiagnostics.Write("input.sendInput.begin", $"count={inputs.Length} inputSize={Marshal.SizeOf<Input>()}");
+        var sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>());
+        var error = Marshal.GetLastWin32Error();
+        SelectionReadDiagnostics.Write("input.sendInput.end", $"sent={sent} expected={inputs.Length} win32Error={error}");
+        if (sent != inputs.Length)
             throw new ExternalException("Windows could not send the copy shortcut.");
     }
 

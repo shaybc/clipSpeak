@@ -58,7 +58,11 @@ For persistent accuracy problems, use the standalone diagnostic at `artifacts/di
 
 Some drivers return only the Windows Sound Mapper ID for an open input. The diagnostic labels this as unresolved rather than reporting the mapper as a physical microphone, and separately lists available inputs plus multimedia and communications defaults. These default roles can differ; ClipSpeak does not request the communications role explicitly.
 
-Current version: `2.4.0`
+Selected-text troubleshooting logs are written automatically to `%AppData%\ClipSpeak\Diagnostics\selected-text.log`. They record app version, shortcut dispatch, request timing, focus handles, clipboard backup/restore stages, input delivery, and speech handoff. Selected text, clipboard contents, window titles, and exception messages are not recorded. The log rotates at approximately 1 MB, retaining one older file as `selected-text.log.previous`. Logging failures do not interrupt reading.
+
+If selected-text reading stops working, try the shortcut once and the Ctrl + Right Click action once, then copy both log files before restarting or opening Configuration. Include whether clipboard reading still works. A stage with no matching completion helps identify a blocked operation; `request.ignored` identifies an existing capture or dictation publication that prevented another read.
+
+Current version: `2.9.0`
 
 ## Features
 

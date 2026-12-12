@@ -32,11 +32,13 @@ internal sealed class GlobalHotkeyManager : NativeWindow, IDisposable
         var id = _nextId++;
         if (!RegisterHotKey(Handle, id, (uint)hotkey.Modifiers | (noRepeat ? 0x4000u : 0u), (uint)hotkey.Key))
         {
+            SelectionReadDiagnostics.Record("hotkey.registration.failed", $"id={id} action={action.Method.Name} win32Error={Marshal.GetLastWin32Error()}");
             error = $"Could not register {hotkey}. Another app may already use it.";
             return false;
         }
 
         _actions[id] = action;
+        SelectionReadDiagnostics.Record("hotkey.registered", $"id={id} action={action.Method.Name}");
         return true;
     }
 
@@ -56,10 +58,13 @@ internal sealed class GlobalHotkeyManager : NativeWindow, IDisposable
         {
             try
             {
+                SelectionReadDiagnostics.Record("hotkey.dispatch.begin", $"id={m.WParam} action={action.Method.Name}");
                 action();
+                SelectionReadDiagnostics.Record("hotkey.dispatch.end", $"id={m.WParam} action={action.Method.Name}");
             }
-            catch
+            catch (Exception ex)
             {
+                SelectionReadDiagnostics.Record("hotkey.dispatch.failed", $"id={m.WParam} action={action.Method.Name}", ex);
                 // Keep the tray app alive if a hotkey action fails unexpectedly.
             }
 
