@@ -86,7 +86,9 @@ internal sealed partial class ConfigureForm
             _showReadAloudTextCheckBox, _attachReadAloudTextCheckBox,
             SettingsText("Use the pill's chevron to show or hide text. Follow reading is remembered.\nChange the word highlight color in Appearance.", 9, false, true));
         var dictation = CreateSettingsPage("Dictation", "Control recognition, text delivery, and audio feedback.");
-        AddSettingsCard(dictation, "Recognition", "", _dictationBackendBox);
+        AddSettingsCard(dictation, "Recognition", "", SettingsText("Dictation engine", 10), _dictationBackendBox,
+            SettingsText("Dictation language", 10), _dictationLanguageBox,
+            SettingsText("Hebrew requires Whisper.cpp. Windows speech recognition supports English only.\nEngine and language changes apply to the next recording.", 9, false, true));
         AddSettingsCard(dictation, "Text delivery", "Choose where recognized text goes when you dictate.", BuildDeliveryChoices(), _dictationModeBox);
         AddSettingsCard(dictation, "Sounds", "Audio cues keep you informed without looking at the pill.",
             _dictationStartSoundCheckBox, _transcriptReadySoundCheckBox,
@@ -95,7 +97,8 @@ internal sealed partial class ConfigureForm
         var shortcuts = CreateSettingsPage("Shortcuts", "Start reading or dictating from wherever you are working.");
         AddSettingsCard(shortcuts, "Keyboard shortcuts", "Click a field, then press the hotkey combination.",
             ShortcutRow("Read clipboard", _readHotkeyBox), ShortcutRow("Read selected text", _readSelectionHotkeyBox),
-            ShortcutRow("Pause or stop", _stopHotkeyBox), ShortcutRow("Start / stop dictation", _dictationHotkeyBox));
+            ShortcutRow("Pause or stop", _stopHotkeyBox), ShortcutRow("Start / stop dictation", _dictationHotkeyBox),
+            ShortcutRow("Switch dictation language", _switchDictationLanguageHotkeyBox));
         AddSettingsCard(shortcuts, "Selection menu", "Quick access to ClipSpeak actions for selected text.", _showSelectedTextMouseMenuCheckBox);
         var diagnostics = CreateSettingsPage("Diagnostics", "Keep a recording when you need to investigate transcription accuracy.");
         AddSettingsCard(diagnostics, "Diagnostic audio", "Audio stays on this computer.", _saveDictationAudioCheckBox,

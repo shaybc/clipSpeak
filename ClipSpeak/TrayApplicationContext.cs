@@ -1,6 +1,6 @@
 namespace ClipSpeak;
 
-internal sealed class TrayApplicationContext : ApplicationContext
+internal sealed partial class TrayApplicationContext : ApplicationContext
 {
     private readonly NotifyIcon _notifyIcon;
     private readonly GlobalHotkeyManager _hotkeys = new();
@@ -31,6 +31,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         SelectionReadDiagnostics.Record("app.start", $"version={Application.ProductVersion} os={Environment.OSVersion.Version} is64Bit={Environment.Is64BitProcess}");
         _settings = AppSettings.Load();
+        SynchronizeDictationLanguage();
+        _dictationPill.DictationLanguageRequested += ChangeDictationLanguage;
         _speech.SetVoicePreferences(_settings.ReadAloudLanguage, _settings.ReadAloudVoices ?? new());
         MenuStyling.Theme = _settings.Theme;
         _dictationPill.ApplyTheme(_settings.Theme);
@@ -138,13 +140,23 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         SelectionReadDiagnostics.Record("configuration.open");
         using var dialog = new ConfigureForm(_settings);
-        if (dialog.ShowDialog() != DialogResult.OK)
+        DialogResult result;
+        _configurationOpen = true;
+        _dictationPill.LanguageSwitchingEnabled = false;
+        try { result = dialog.ShowDialog(); }
+        finally
+        {
+            _configurationOpen = false;
+            _dictationPill.LanguageSwitchingEnabled = !_dictating;
+        }
+        if (result != DialogResult.OK)
         {
             SelectionReadDiagnostics.Record("configuration.cancelled");
             return;
         }
 
         _settings = dialog.Settings;
+        SynchronizeDictationLanguage();
         _speech.SetVoicePreferences(_settings.ReadAloudLanguage, _settings.ReadAloudVoices ?? new());
         _settings.Save();
         MenuStyling.Theme = _settings.Theme;
@@ -214,6 +226,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
             errors.Add($"Start/stop dictation: {dictationError}");
         }
 
+        RegisterDictationLanguageHotkey(errors);
+
         if (errors.Count > 0)
         {
             ShowBalloon("Hotkey registration issue", string.Join(Environment.NewLine, errors));
@@ -232,6 +246,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
 
         _dictating = true;
+        _dictationPill.LanguageSwitchingEnabled = false;
         _dictationCanceled = false;
         FocusedTextWriter? target = null;
         var mode = _settings.DictationMode;
@@ -242,6 +257,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _readAloudPlayback.BeginRecording();
             if (!Enum.IsDefined(mode)) throw new InvalidOperationException("Choose a valid dictation output mode in Configure.");
             _showDictationPreview = mode == DictationMode.LivePreviewAndClipboard;
+            _dictationPill.TranscriptLanguage = _settings.DictationLanguage;
             _dictationPill.BeginPreview(_showDictationPreview);
             if (typing)
             {
@@ -257,6 +273,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _dictation.PlayStartSound = _settings.PlayDictationStartSound;
             _dictation.SaveDiagnosticAudio = _settings.SaveDictationAudioForTroubleshooting;
             _dictation.Backend = _settings.DictationBackend;
+            _dictation.Language = _settings.DictationLanguage;
             _dictation.Streaming = streaming;
             _dictation.FinalizedChunkHandler = mode == DictationMode.LiveFocusedApplication
                 ? async chunk => { await target!.TryWriteChunkAsync(chunk, _dictationShutdown.Token); }
@@ -317,6 +334,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _dictation.FinalizedChunkHandler = null;
             target?.Dispose();
             _dictating = false;
+            if (!_exiting) SynchronizeDictationLanguage();
             if (!_exiting)
             {
                 _readAloudPlayback.EndRecording();

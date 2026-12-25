@@ -7,6 +7,7 @@ internal sealed partial class ConfigureForm : Form
     private readonly HotkeyBox _readSelectionHotkeyBox;
     private readonly HotkeyBox _stopHotkeyBox;
     private readonly HotkeyBox _dictationHotkeyBox;
+    private readonly HotkeyBox _switchDictationLanguageHotkeyBox;
     private readonly CheckBox _showSelectedTextMouseMenuCheckBox;
     private readonly CheckBox _suppressUrlReadingCheckBox;
     private readonly CheckBox _skipNonWordsCheckBox;
@@ -17,6 +18,7 @@ internal sealed partial class ConfigureForm : Form
     private readonly Panel _highlightColorPreview;
     private readonly CheckBox _saveDictationAudioCheckBox;
     private readonly ComboBox _dictationBackendBox;
+    private readonly ComboBox _dictationLanguageBox;
     private readonly CheckBox _keepPillVisibleCheckBox;
     private readonly ComboBox _dictationModeBox;
     private readonly CheckBox _dictationStartSoundCheckBox;
@@ -33,6 +35,7 @@ internal sealed partial class ConfigureForm : Form
             ReadSelectionHotkey = currentSettings.ReadSelectionHotkey,
             StopHotkey = currentSettings.StopHotkey,
             DictationHotkey = currentSettings.DictationHotkey,
+            SwitchDictationLanguageHotkey = currentSettings.SwitchDictationLanguageHotkey,
             ShowSelectedTextMouseMenu = currentSettings.ShowSelectedTextMouseMenu,
             SuppressUrlReading = currentSettings.SuppressUrlReading,
             ReadAloudLanguage = currentSettings.ReadAloudLanguage,
@@ -48,6 +51,7 @@ internal sealed partial class ConfigureForm : Form
             PlayTranscriptReadySound = currentSettings.PlayTranscriptReadySound,
             SaveDictationAudioForTroubleshooting = currentSettings.SaveDictationAudioForTroubleshooting,
             DictationBackend = currentSettings.DictationBackend,
+            DictationLanguage = currentSettings.DictationLanguage,
             DictationPillPosition = currentSettings.DictationPillPosition,
             KeepDictationPillVisibleWhenIdle = currentSettings.KeepDictationPillVisibleWhenIdle,
             DictationMode = currentSettings.DictationMode
@@ -67,6 +71,7 @@ internal sealed partial class ConfigureForm : Form
         _readSelectionHotkeyBox = new HotkeyBox { Hotkey = Settings.ReadSelectionHotkey };
         _stopHotkeyBox = new HotkeyBox { Hotkey = Settings.StopHotkey };
         _dictationHotkeyBox = new HotkeyBox { Hotkey = Settings.DictationHotkey };
+        _switchDictationLanguageHotkeyBox = new HotkeyBox { Hotkey = Settings.SwitchDictationLanguageHotkey };
         _themeBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
         _themeBox.Items.AddRange(["Dark", "Light"]);
         _themeBox.SelectedIndex = Settings.Theme == AppTheme.Light ? 1 : 0;
@@ -91,8 +96,11 @@ internal sealed partial class ConfigureForm : Form
         var highlightColorButton = new Button { Text = "Choose color...", AutoSize = true };
         highlightColorButton.Click += (_, _) => SelectHighlightColor();
         _dictationBackendBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
-        _dictationBackendBox.Items.AddRange(["Windows speech recognition", "Whisper.cpp (English, CPU)"]);
+        _dictationBackendBox.Items.AddRange(["Windows speech recognition", "Whisper.cpp (English / Hebrew, CPU)"]);
         _dictationBackendBox.SelectedIndex = Settings.DictationBackend == SpeechRecognitionBackend.WhisperCpp ? 1 : 0;
+        _dictationLanguageBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Dictation language" };
+        _dictationLanguageBox.Items.AddRange(["English", "Hebrew"]);
+        _dictationLanguageBox.SelectedIndex = Settings.DictationLanguage == DictationLanguage.Hebrew ? 1 : 0;
         _dictationModeBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
         _dictationModeBox.Items.AddRange([
             "Clipboard at end", "Live pill preview + clipboard at end",
@@ -122,12 +130,21 @@ internal sealed partial class ConfigureForm : Form
 
     private void SaveSettings()
     {
+        if (_dictationLanguageBox.SelectedIndex == 1 && _dictationBackendBox.SelectedIndex != 1)
+        {
+            SelectSettingsPage("Dictation");
+            MessageBox.Show(this, "Hebrew dictation requires Whisper.cpp. Choose Whisper.cpp or select English.", "ClipSpeak", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            DialogResult = DialogResult.None;
+            return;
+        }
+
         var hotkeys = new[]
         {
             _readHotkeyBox.Hotkey,
             _readSelectionHotkeyBox.Hotkey,
             _stopHotkeyBox.Hotkey,
-            _dictationHotkeyBox.Hotkey
+            _dictationHotkeyBox.Hotkey,
+            _switchDictationLanguageHotkeyBox.Hotkey
         };
 
         if (hotkeys.Any(hotkey => !hotkey.IsValid))
@@ -153,6 +170,7 @@ internal sealed partial class ConfigureForm : Form
             ReadSelectionHotkey = _readSelectionHotkeyBox.Hotkey,
             StopHotkey = _stopHotkeyBox.Hotkey,
             DictationHotkey = _dictationHotkeyBox.Hotkey,
+            SwitchDictationLanguageHotkey = _switchDictationLanguageHotkeyBox.Hotkey,
             ShowSelectedTextMouseMenu = _showSelectedTextMouseMenuCheckBox.Checked,
             SuppressUrlReading = _suppressUrlReadingCheckBox.Checked,
             ReadAloudLanguage = SelectedReadingLanguage,
@@ -168,6 +186,7 @@ internal sealed partial class ConfigureForm : Form
             PlayTranscriptReadySound = _transcriptReadySoundCheckBox.Checked,
             SaveDictationAudioForTroubleshooting = _saveDictationAudioCheckBox.Checked,
             DictationBackend = _dictationBackendBox.SelectedIndex == 1 ? SpeechRecognitionBackend.WhisperCpp : SpeechRecognitionBackend.Windows,
+            DictationLanguage = _dictationLanguageBox.SelectedIndex == 1 ? DictationLanguage.Hebrew : DictationLanguage.English,
             DictationPillPosition = Settings.DictationPillPosition,
             KeepDictationPillVisibleWhenIdle = _keepPillVisibleCheckBox.Checked,
             DictationMode = (DictationMode)_dictationModeBox.SelectedIndex

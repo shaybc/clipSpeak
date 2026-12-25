@@ -47,6 +47,7 @@ internal sealed class DictationPreviewBox : RichTextBox
         Text = update.Text;
         _provisionalLength = string.IsNullOrWhiteSpace(update.ProvisionalText) ? 0 : update.ProvisionalText.Length;
         SelectAll();
+        SelectionAlignment = RightToLeft == RightToLeft.Yes ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         SelectionColor = _palette.Foreground;
         if (!string.IsNullOrWhiteSpace(update.ProvisionalText))
         {

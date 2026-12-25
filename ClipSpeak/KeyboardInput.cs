@@ -12,6 +12,9 @@ internal static class KeyboardInput
     private const short KeyPressed = unchecked((short)0x8000);
     private const uint InputKeyboard = 1;
     private const uint KeyEventFKeyUp = 0x0002;
+    private const uint KeyEventFScanCode = 0x0008;
+    private const ushort ScanControl = 0x1D;
+    private const ushort ScanC = 0x2E;
 
     public static void SendCopyShortcut()
     {
@@ -19,10 +22,10 @@ internal static class KeyboardInput
         Thread.Sleep(35);
 
         SendKeyboardInputs(
-            KeyDown(VkControl),
-            KeyDown(VkC),
-            KeyUp(VkC),
-            KeyUp(VkControl));
+            ScanKey(ScanControl),
+            ScanKey(ScanC),
+            ScanKey(ScanC, keyUp: true),
+            ScanKey(ScanControl, keyUp: true));
     }
 
     public static void SendCopyShortcutWithSendKeys()
@@ -30,7 +33,12 @@ internal static class KeyboardInput
         WaitForPhysicalKeysReleased(VkControl, VkShift, VkMenu, VkLWin, VkRWin, VkR, VkC);
         Thread.Sleep(35);
         SelectionReadDiagnostics.Write("input.sendKeys.begin");
-        SendKeys.SendWait("^c");
+        // Keep the retry independent of character translation, keyboard layout, and Caps Lock.
+        SendKeyboardInputs(
+            KeyDown(VkControl),
+            KeyDown(VkC),
+            KeyUp(VkC),
+            KeyUp(VkControl));
         SelectionReadDiagnostics.Write("input.sendKeys.end");
     }
 
@@ -60,6 +68,20 @@ internal static class KeyboardInput
         if (sent != inputs.Length)
             throw new ExternalException("Windows could not send the copy shortcut.");
     }
+
+    // Physical Ctrl+C avoids translating a character through the current keyboard layout.
+    private static Input ScanKey(ushort scanCode, bool keyUp = false) => new()
+    {
+        Type = InputKeyboard,
+        Data = new InputUnion
+        {
+            Keyboard = new KeyboardInputData
+            {
+                Scan = scanCode,
+                Flags = KeyEventFScanCode | (keyUp ? KeyEventFKeyUp : 0u)
+            }
+        }
+    };
 
     private static Input KeyDown(ushort virtualKey) => new()
     {

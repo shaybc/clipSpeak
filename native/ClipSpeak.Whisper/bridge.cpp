@@ -2,6 +2,7 @@
 #include "whisper.h"
 #include <cstdio>
 #include <exception>
+#include <cstring>
 
 using abort_callback = int (__cdecl *)();
 static void quiet_log(ggml_log_level, const char *, void *) {}
@@ -22,11 +23,24 @@ extern "C" __declspec(dllexport) whisper_context * __cdecl clipspeak_whisper_cre
     } catch (...) { return nullptr; }
 }
 
-extern "C" __declspec(dllexport) int __cdecl clipspeak_whisper_transcribe(whisper_context * context, const float * samples, int count, int threads, abort_callback abort) {
+// Rejects unsupported language/model pairs before microphone capture begins.
+extern "C" __declspec(dllexport) whisper_context * __cdecl clipspeak_whisper_create_for_language(const wchar_t * path, const char * language) {
+    if (!language || (strcmp(language, "en") != 0 && strcmp(language, "he") != 0)) return nullptr;
+    auto context = clipspeak_whisper_create(path);
+    if (context && strcmp(language, "he") == 0 && !whisper_is_multilingual(context)) {
+        whisper_free(context);
+        return nullptr;
+    }
+    return context;
+}
+
+extern "C" __declspec(dllexport) int __cdecl clipspeak_whisper_transcribe_language(whisper_context * context, const float * samples, int count, int threads, abort_callback abort, const char * language) {
     try {
+        if (!context || !language || (strcmp(language, "en") != 0 && strcmp(language, "he") != 0)) return -1;
+        if (strcmp(language, "he") == 0 && !whisper_is_multilingual(context)) return -1;
         auto parameters = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
         parameters.n_threads = threads;
-        parameters.language = "en";
+        parameters.language = language;
         parameters.translate = false;
         parameters.no_context = true;
         parameters.suppress_nst = true;
@@ -38,6 +52,11 @@ extern "C" __declspec(dllexport) int __cdecl clipspeak_whisper_transcribe(whispe
         parameters.abort_callback_user_data = reinterpret_cast<void *>(abort);
         return whisper_full(context, parameters, samples, count);
     } catch (...) { return -1; }
+}
+
+// Keeps the original English ABI available to existing callers.
+extern "C" __declspec(dllexport) int __cdecl clipspeak_whisper_transcribe(whisper_context * context, const float * samples, int count, int threads, abort_callback abort) {
+    return clipspeak_whisper_transcribe_language(context, samples, count, threads, abort, "en");
 }
 
 extern "C" __declspec(dllexport) int __cdecl clipspeak_whisper_segments(whisper_context * context) { return whisper_full_n_segments(context); }

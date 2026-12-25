@@ -6,6 +6,16 @@ internal static class DictationSounds
     /// <summary>Plays the start tone on the recording worker before microphone capture begins.</summary>
     public static void PlayStart() => PlayCue(start: true);
 
+    /// <summary>Confirms capture has stopped before final transcription, on the recording worker.</summary>
+    public static void PlayStop()
+    {
+        try
+        {
+            Console.Beep(800, 70);
+        }
+        catch { /* Audio feedback must not prevent dictation. */ }
+    }
+
     /// <summary>Plays the ready-to-paste tone on a worker after successful clipboard delivery.</summary>
     public static void PlayTranscriptReady() => PlayCue(start: false);
 

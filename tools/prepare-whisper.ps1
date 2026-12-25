@@ -30,6 +30,13 @@ if (!(Test-Path -LiteralPath $model)) {
 if ((Get-Sha256 $model) -ne $modelHash) {
     throw 'Bundled English model checksum mismatch. Remove the incomplete model and prepare again.'
 }
+$hebrewModel = Join-Path $assets 'ggml-base.bin'
+if (!(Test-Path -LiteralPath $hebrewModel)) {
+    Invoke-WebRequest -UseBasicParsing -Uri 'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.bin' -OutFile $hebrewModel
+}
+if ((Get-Sha256 $hebrewModel) -ne '60ED5BC3DD14EEA856493D334349B405782DDCAF0028D4B5DF4088345FBA2EFE') {
+    throw 'Bundled multilingual Hebrew model checksum mismatch. Remove the incomplete model and prepare again.'
+}
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 if (!(Test-Path -LiteralPath $vswhere)) { throw 'Install Visual Studio C++ Build Tools to prepare Whisper.' }
 $visualStudio = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
@@ -47,4 +54,4 @@ foreach ($variant in @('baseline', 'avx2')) {
 }
 Copy-Item -LiteralPath (Join-Path $source 'LICENSE') -Destination (Join-Path $assets 'whisper.cpp-LICENSE.txt') -Force
 Copy-Item -LiteralPath (Join-Path $source 'LICENSE') -Destination (Join-Path $assets 'ggml-LICENSE.txt') -Force
-Write-Host 'Verified English model and CPU runtime are ready for offline packaging.'
+Write-Host 'Verified English and multilingual Hebrew models and CPU runtimes are ready for offline packaging.'

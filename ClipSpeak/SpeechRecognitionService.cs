@@ -1,4 +1,4 @@
-// Owns offline English dictation sessions independently of text-to-speech.
+// Owns offline dictation sessions independently of text-to-speech.
 using System.Globalization;
 using System.Speech.AudioFormat;
 using System.Speech.Recognition;
@@ -40,6 +40,9 @@ internal sealed class SpeechRecognitionService : IDisposable
     /// <summary>Selects the local engine for the next recording; active sessions keep their engine.</summary>
     public SpeechRecognitionBackend Backend { get; set; } = SpeechRecognitionBackend.WhisperCpp;
 
+    /// <summary>Selects the spoken language for the next recording; active sessions keep their language.</summary>
+    public DictationLanguage Language { get; set; } = DictationLanguage.English;
+
     /// <summary>Gets this session's diagnostic save outcome, or null when saving was disabled.</summary>
     public string? DiagnosticAudioNotice { get; private set; }
 
@@ -65,6 +68,7 @@ internal sealed class SpeechRecognitionService : IDisposable
         if (_disposed || IsActive) throw new InvalidOperationException("Dictation is already active or unavailable.");
         DiagnosticAudioNotice = null;
         var backend = Backend;
+        var language = Language;
         var streaming = Streaming;
         var playStartSound = PlayStartSound;
         var chunkHandler = FinalizedChunkHandler;
@@ -79,8 +83,11 @@ internal sealed class SpeechRecognitionService : IDisposable
             return await Task.Run(async () =>
             {
                 var token = sessionCancellation.Token;
+                if (!Enum.IsDefined(language)) throw new InvalidOperationException("Choose a valid dictation language in Configure.");
+                if (backend == SpeechRecognitionBackend.Windows && language != DictationLanguage.English)
+                    throw new InvalidOperationException("Hebrew dictation requires Whisper.cpp. Select it in Configure.");
                 using var engine = backend == SpeechRecognitionBackend.Windows ? OpenWindowsRecognizer() : null;
-                using var whisper = backend == SpeechRecognitionBackend.WhisperCpp ? new WhisperSpeechRecognizer() : null;
+                using var whisper = backend == SpeechRecognitionBackend.WhisperCpp ? new WhisperSpeechRecognizer(language) : null;
                 if (engine is null && whisper is null) throw new InvalidOperationException("Choose a valid dictation engine in Configure.");
                 using var capture = new MicrophoneCapture();
                 token.ThrowIfCancellationRequested();
@@ -97,7 +104,7 @@ internal sealed class SpeechRecognitionService : IDisposable
                 try
                 {
                     var started = Environment.TickCount64;
-                    PostState($"Listening ({engine?.RecognizerInfo.Culture.Name ?? "Whisper English"})");
+                    PostState($"Listening ({engine?.RecognizerInfo.Culture.Name ?? (language == DictationLanguage.Hebrew ? "Whisper Hebrew" : "Whisper English")})");
                     bool? previousActivity = null;
                     while (!stop.Task.IsCompleted)
                     {
@@ -121,6 +128,7 @@ internal sealed class SpeechRecognitionService : IDisposable
                     using var audio = capture.Stop();
                     token.ThrowIfCancellationRequested();
                     PostState("Finishing dictation");
+                    DictationSounds.PlayStop();
                     token.ThrowIfCancellationRequested();
                     if (audio.Length == 0) return "";
                     if (SaveDiagnosticAudio)

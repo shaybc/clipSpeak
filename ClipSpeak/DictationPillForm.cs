@@ -6,7 +6,7 @@ namespace ClipSpeak;
 /// <summary>A non-activating pill with idle microphone and recording stop controls.</summary>
 internal sealed partial class DictationPillForm : Form
 {
-    private const string DictationAccessibleDescription = "Dictation progress. Drag the pill to move it. Click the idle microphone to start; during recording, click the square to stop or the X to cancel. Click the idle speaker to read selected text. The dictation shortcut also starts and stops recording.";
+    private const string DictationAccessibleDescription = "Dictation progress. Drag the pill to move it. Click EN or HE while idle to choose the dictation language. Click the idle microphone to start; during recording, click the square to stop or the X to cancel. Click the idle speaker to read selected text. The dictation shortcut also starts and stops recording.";
     private AppThemePalette _palette = AppThemePalette.For(AppTheme.Dark);
     private readonly System.Windows.Forms.Timer _animation = new() { Interval = 40 };
     private readonly Font _labelFont = new("Segoe UI", 9.5f);
@@ -56,6 +56,12 @@ internal sealed partial class DictationPillForm : Form
     /// <summary>Indicates whether the preview contains text that can be recovered manually.</summary>
     public bool HasTranscript => _preview.TextLength > 0;
 
+    /// <summary>Sets transcript direction for the next recording, including held recovery text.</summary>
+    public DictationLanguage TranscriptLanguage
+    {
+        set => _preview.RightToLeft = value == DictationLanguage.Hebrew ? RightToLeft.Yes : RightToLeft.No;
+    }
+
     /// <summary>Enables a maximum-five-row preview for streaming sessions.</summary>
     public void BeginPreview(bool enabled)
     {
@@ -64,6 +70,7 @@ internal sealed partial class DictationPillForm : Form
         TypingPaused = false;
         HasMicrophoneActivity = false;
         _microphoneVolumes.Reset();
+        _sessionLanguage = _selectedDictationLanguage;
         _previewEnabled = enabled;
         _preview.CanDismiss = false;
         _preview.Clear();
@@ -83,7 +90,7 @@ internal sealed partial class DictationPillForm : Form
     {
         var expanded = _previewEnabled && State != DictationPillState.Idle && !IsPlayback;
         _preview.Visible = expanded;
-        ClientSize = new Size(Pixels(expanded ? 420 : IsPlayback ? 418 : 254), Pixels(46) + (expanded ? _labelFont.Height * 5 + Pixels(14) : 0));
+        ClientSize = new Size(Pixels(expanded ? 420 : IsPlayback ? 418 : 312), Pixels(46) + (expanded ? _labelFont.Height * 5 + Pixels(14) : 0));
         _preview.Bounds = new Rectangle(Pixels(14), Pixels(48), ClientSize.Width - Pixels(28), _labelFont.Height * 5);
         if (Visible) Location = KeepVisible(Location);
     }
@@ -158,6 +165,7 @@ internal sealed partial class DictationPillForm : Form
         _preview.ApplyTheme(theme);
         if (ContextMenuStrip is { } menu) MenuStyling.ApplyTheme(menu, theme);
         if (_playbackSpeedMenu is { } speedMenu) MenuStyling.ApplyTheme(speedMenu, theme);
+        if (_dictationLanguageMenu is { } languageMenu) MenuStyling.ApplyTheme(languageMenu, theme);
         Invalidate();
     }
 
@@ -183,6 +191,7 @@ internal sealed partial class DictationPillForm : Form
     public void ShowStatus(DictationPillState state)
     {
         State = state;
+        if (state != DictationPillState.Idle) _dictationLanguageMenu?.Close();
         if (!IsPlayback)
         {
             AccessibleDescription = DictationAccessibleDescription;
@@ -348,7 +357,9 @@ internal sealed partial class DictationPillForm : Form
             graphics.DrawLine(cross, centre - Pixels(4), middle - Pixels(4), centre + Pixels(4), middle + Pixels(4));
             graphics.DrawLine(cross, centre - Pixels(4), middle + Pixels(4), centre + Pixels(4), middle - Pixels(4));
         }
-        var textWidth = ClientSize.Width - Pixels(State is DictationPillState.Idle or DictationPillState.Listening ? 140 : CanDismissPreview ? 104 : 78);
+        if (HasDictationLanguageIndicator) DrawDictationLanguage(graphics);
+        var textWidth = HasDictationLanguageIndicator ? DictationLanguageBounds.Left - Pixels(68)
+            : ClientSize.Width - Pixels(CanDismissPreview ? 104 : 78);
         TextRenderer.DrawText(graphics, Caption, _labelFont, new Rectangle(Pixels(64), 0, textWidth, Pixels(46)), _palette.Foreground, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
     }
 
@@ -372,6 +383,7 @@ internal sealed partial class DictationPillForm : Form
             UpdatePlaybackCursor(e.Location);
             return;
         }
+        if (UpdateDictationLanguageCursor(e.Location)) return;
         var readSelection = State == DictationPillState.Idle && SpeakerBounds.Contains(e.Location);
         var action = (CanDismissPreview || State is DictationPillState.Idle or DictationPillState.Listening) && StopBounds.Contains(e.Location);
         var cancel = State == DictationPillState.Listening && CancelBounds.Contains(e.Location);
@@ -384,6 +396,7 @@ internal sealed partial class DictationPillForm : Form
         base.OnMouseDown(e);
         if (e.Button != MouseButtons.Left) return;
         if (IsPlayback && HandlePlaybackClick(e.Location)) return;
+        if (!IsPlayback && HandleDictationLanguageClick(e.Location)) return;
         if (State == DictationPillState.Idle && SpeakerBounds.Contains(e.Location))
         {
             ReadSelectionRequested?.Invoke(this, EventArgs.Empty);
@@ -463,6 +476,7 @@ internal sealed partial class DictationPillForm : Form
     {
         if (disposing)
         {
+            _dictationLanguageMenu?.Dispose();
             _playbackSpeedMenu?.Dispose();
             _recoveryEscape.Dispose();
             _animation.Dispose();

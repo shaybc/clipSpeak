@@ -1,4 +1,4 @@
-// Runs the bundled English Whisper model in process, using CPU and memory only.
+// Runs bundled Whisper models in process, using CPU and memory only.
 using System.Reflection;
 using System.Runtime.InteropServices;
 
@@ -9,6 +9,7 @@ internal sealed class WhisperSpeechRecognizer : IDisposable
 {
     private const string LibraryName = "ClipSpeak.Whisper";
     private IntPtr _context;
+    private readonly string _language;
     private static string LibraryFileName => System.Runtime.Intrinsics.X86.Avx2.IsSupported ? "ClipSpeak.Whisper.Avx2.dll" : "ClipSpeak.Whisper.dll";
 
     static WhisperSpeechRecognizer()
@@ -17,21 +18,27 @@ internal sealed class WhisperSpeechRecognizer : IDisposable
     }
 
     /// <summary>Loads the model packaged beside ClipSpeak; no network fallback is attempted.</summary>
-    public WhisperSpeechRecognizer()
+    public WhisperSpeechRecognizer() : this(DictationLanguage.English) { }
+
+    /// <summary>Loads the bundled model for the selected spoken language without network fallback.</summary>
+    public WhisperSpeechRecognizer(DictationLanguage language)
     {
+        if (!Enum.IsDefined(language)) throw new ArgumentOutOfRangeException(nameof(language));
+        _language = language == DictationLanguage.Hebrew ? "he" : "en";
+        var languageName = language == DictationLanguage.Hebrew ? "Hebrew" : "English";
         var directory = Path.Combine(AppContext.BaseDirectory, "Whisper");
-        var model = Path.Combine(directory, "ggml-base.en.bin");
+        var model = Path.Combine(directory, language == DictationLanguage.Hebrew ? "ggml-base.bin" : "ggml-base.en.bin");
         if (!File.Exists(model) || !File.Exists(Path.Combine(directory, LibraryFileName)))
-            throw new InvalidOperationException("The bundled Whisper engine or English model is missing. Reinstall the complete ClipSpeak package.");
+            throw new InvalidOperationException($"The bundled Whisper engine or {languageName} model is missing. Reinstall the complete ClipSpeak package.");
         try
         {
-            _context = clipspeak_whisper_create(model);
+            _context = clipspeak_whisper_create_for_language(model, _language);
         }
         catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
         {
             throw new InvalidOperationException("The bundled Whisper CPU engine could not be loaded. Reinstall the complete x64 ClipSpeak package.", ex);
         }
-        if (_context == IntPtr.Zero) throw new InvalidOperationException("Whisper could not load its English model. Check available memory or reinstall ClipSpeak.");
+        if (_context == IntPtr.Zero) throw new InvalidOperationException($"Whisper could not load a compatible {languageName} model. Check available memory or reinstall ClipSpeak.");
     }
 
     /// <summary>Recognizes unchanged 16 kHz signed mono PCM, aborting on cancellation or timeout.</summary>
@@ -50,7 +57,7 @@ internal sealed class WhisperSpeechRecognizer : IDisposable
         if (!hasSignal) return "";
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
         AbortCallback abort = () => token.IsCancellationRequested || timeout.IsCancellationRequested ? 1 : 0;
-        var result = clipspeak_whisper_transcribe(_context, samples, samples.Length, Math.Clamp(Environment.ProcessorCount / 2, 1, 8), abort);
+        var result = clipspeak_whisper_transcribe_language(_context, samples, samples.Length, Math.Clamp(Environment.ProcessorCount / 2, 1, 8), abort, _language);
         GC.KeepAlive(abort);
         token.ThrowIfCancellationRequested();
         if (timeout.IsCancellationRequested) throw new TimeoutException("Whisper recognition took too long. Try a shorter recording.");
@@ -76,8 +83,8 @@ internal sealed class WhisperSpeechRecognizer : IDisposable
     }
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int AbortCallback();
-    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)] private static extern IntPtr clipspeak_whisper_create([MarshalAs(UnmanagedType.LPWStr)] string path);
-    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)] private static extern int clipspeak_whisper_transcribe(IntPtr context, float[] samples, int count, int threads, AbortCallback abort);
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)] private static extern IntPtr clipspeak_whisper_create_for_language([MarshalAs(UnmanagedType.LPWStr)] string path, [MarshalAs(UnmanagedType.LPUTF8Str)] string language);
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)] private static extern int clipspeak_whisper_transcribe_language(IntPtr context, float[] samples, int count, int threads, AbortCallback abort, [MarshalAs(UnmanagedType.LPUTF8Str)] string language);
     [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)] private static extern int clipspeak_whisper_segments(IntPtr context);
     [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)] private static extern IntPtr clipspeak_whisper_text(IntPtr context, int segment);
     [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)] private static extern void clipspeak_whisper_free(IntPtr context);

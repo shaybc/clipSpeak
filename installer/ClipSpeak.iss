@@ -1,5 +1,5 @@
 #define MyAppName "ClipSpeak"
-#define MyAppVersion "2.9.0"
+#define MyAppVersion "2.13.0"
 #define MyAppPublisher "ClipSpeak"
 #define MyAppExeName "ClipSpeak.exe"
 #define SourceDir "..\artifacts\publish\ClipSpeak"

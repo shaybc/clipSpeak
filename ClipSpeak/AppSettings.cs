@@ -10,6 +10,7 @@ internal sealed class AppSettings
     public HotkeyDefinition ReadSelectionHotkey { get; set; } = new(Keys.R, HotkeyModifiers.Control | HotkeyModifiers.Alt);
     public HotkeyDefinition StopHotkey { get; set; } = new(Keys.S, HotkeyModifiers.Control | HotkeyModifiers.Alt);
     public HotkeyDefinition DictationHotkey { get; set; } = new(Keys.D, HotkeyModifiers.Control | HotkeyModifiers.Alt);
+    public HotkeyDefinition SwitchDictationLanguageHotkey { get; set; } = new(Keys.L, HotkeyModifiers.Control | HotkeyModifiers.Alt);
     public AppTheme Theme { get; set; } = AppTheme.Dark;
     public bool ShowSelectedTextMouseMenu { get; set; } = true;
     public bool SuppressUrlReading { get; set; }
@@ -26,6 +27,7 @@ internal sealed class AppSettings
     public bool PlayTranscriptReadySound { get; set; } = true;
     public bool SaveDictationAudioForTroubleshooting { get; set; }
     public SpeechRecognitionBackend DictationBackend { get; set; } = SpeechRecognitionBackend.WhisperCpp;
+    public DictationLanguage DictationLanguage { get; set; } = DictationLanguage.English;
     public System.Drawing.Point? DictationPillPosition { get; set; }
     public bool KeepDictationPillVisibleWhenIdle { get; set; }
     public DictationMode DictationMode { get; set; } = DictationMode.ClipboardAtEnd;
