@@ -5,5 +5,6 @@ namespace ClipSpeak;
 internal enum DictationLanguage
 {
     English = 0,
-    Hebrew = 1
+    Hebrew = 1,
+    Auto = 2
 }

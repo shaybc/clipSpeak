@@ -88,7 +88,7 @@ internal sealed partial class ConfigureForm
         var dictation = CreateSettingsPage("Dictation", "Control recognition, text delivery, and audio feedback.");
         AddSettingsCard(dictation, "Recognition", "", SettingsText("Dictation engine", 10), _dictationBackendBox,
             SettingsText("Dictation language", 10), _dictationLanguageBox,
-            SettingsText("Hebrew requires Whisper.cpp. Windows speech recognition supports English only.\nEngine and language changes apply to the next recording.", 9, false, true));
+            SettingsText("English defaults to Whisper; Hebrew to ivrit.ai. Auto uses multilingual Whisper for mixed speech.\nChoose Auto, EN, or HE on the pill while idle or listening. Windows needs a matching recognizer.", 9, false, true));
         AddSettingsCard(dictation, "Text delivery", "Choose where recognized text goes when you dictate.", BuildDeliveryChoices(), _dictationModeBox);
         AddSettingsCard(dictation, "Sounds", "Audio cues keep you informed without looking at the pill.",
             _dictationStartSoundCheckBox, _transcriptReadySoundCheckBox,

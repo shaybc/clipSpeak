@@ -1,0 +1,57 @@
+{
+  "name": "ivrit-large-v3-turbo-q8_0.bin",
+  "size": 874188075,
+  "sha256": "123a936e686b06d45b52dc1790251a1418841352ca94079ae643d57893ffc9a6",
+  "parts": [
+    {
+      "name": "ivrit-large-v3-turbo-q8_0.bin.01",
+      "size": 90000000,
+      "sha256": "c5fab91e87191d2d8335f98efb1128f69918d13131ee3172fee805e2d072f699"
+    },
+    {
+      "name": "ivrit-large-v3-turbo-q8_0.bin.02",
+      "size": 90000000,
+      "sha256": "02d9c525c8d21685b79d98431c57edc1c72178cc5d1b072e6d0529e27569e5da"
+    },
+    {
+      "name": "ivrit-large-v3-turbo-q8_0.bin.03",
+      "size": 90000000,
+      "sha256": "e756038054c24fd44c5513e2c23671027c0b7116fdd84e1caacf69777c556c09"
+    },
+    {
+      "name": "ivrit-large-v3-turbo-q8_0.bin.04",
+      "size": 90000000,
+      "sha256": "0bd85b4138be34205ce26da4907ed4c774a796d4992bd4a3a30dbc35334e9198"
+    },
+    {
+      "name": "ivrit-large-v3-turbo-q8_0.bin.05",
+      "size": 90000000,
+      "sha256": "6404d000841f9722deb3d03d9985ff47fb1148662c02b2819f9aa93040b109bb"
+    },
+    {
+      "name": "ivrit-large-v3-turbo-q8_0.bin.06",
+      "size": 90000000,
+      "sha256": "ea9a184f787aa744361cd7b5f5d251c7a2d51fc4595af63ce8eff6bef9e2481a"
+    },
+    {
+      "name": "ivrit-large-v3-turbo-q8_0.bin.07",
+      "size": 90000000,
+      "sha256": "58b7a80d1c3fa39f9f6b1400b90e81709108afc137236c6bfb495623782ac3d8"
+    },
+    {
+      "name": "ivrit-large-v3-turbo-q8_0.bin.08",
+      "size": 90000000,
+      "sha256": "4e4b9ffa1769f810bdffaa934a1d2c1644ad1a346513ff1ef558f756b2313fb8"
+    },
+    {
+      "name": "ivrit-large-v3-turbo-q8_0.bin.09",
+      "size": 90000000,
+      "sha256": "cdc18edd90155affa47cf85d0b19653f702b35538488f7f9a40e4b9f688a1a4c"
+    },
+    {
+      "name": "ivrit-large-v3-turbo-q8_0.bin.10",
+      "size": 64188075,
+      "sha256": "3b80c3c29406f41f0440319f847727e3f42fb4ba94e0a9e0cbba2cbad1c00695"
+    }
+  ]
+}

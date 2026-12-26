@@ -21,13 +21,20 @@ internal sealed class WhisperSpeechRecognizer : IDisposable
     public WhisperSpeechRecognizer() : this(DictationLanguage.English) { }
 
     /// <summary>Loads the bundled model for the selected spoken language without network fallback.</summary>
-    public WhisperSpeechRecognizer(DictationLanguage language)
+    public WhisperSpeechRecognizer(DictationLanguage language) : this(language, SpeechRecognitionBackend.WhisperCpp) { }
+
+    /// <summary>Loads the selected bundled Whisper-compatible model; ivrit.ai is restricted to Hebrew.</summary>
+    public WhisperSpeechRecognizer(DictationLanguage language, SpeechRecognitionBackend backend)
     {
         if (!Enum.IsDefined(language)) throw new ArgumentOutOfRangeException(nameof(language));
-        _language = language == DictationLanguage.Hebrew ? "he" : "en";
-        var languageName = language == DictationLanguage.Hebrew ? "Hebrew" : "English";
+        if (backend != SpeechRecognitionBackend.WhisperCpp && backend != SpeechRecognitionBackend.IvritAi)
+            throw new ArgumentOutOfRangeException(nameof(backend));
+        if (backend == SpeechRecognitionBackend.IvritAi && language != DictationLanguage.Hebrew)
+            throw new InvalidOperationException("The ivrit.ai model supports Hebrew dictation. Choose Whisper.cpp or Windows for English.");
+        _language = language == DictationLanguage.Auto ? "auto" : language == DictationLanguage.Hebrew ? "he" : "en";
+        var languageName = language == DictationLanguage.Auto ? "automatic multilingual" : backend == SpeechRecognitionBackend.IvritAi ? "ivrit.ai Hebrew" : language == DictationLanguage.Hebrew ? "Hebrew" : "English";
         var directory = Path.Combine(AppContext.BaseDirectory, "Whisper");
-        var model = Path.Combine(directory, language == DictationLanguage.Hebrew ? "ggml-base.bin" : "ggml-base.en.bin");
+        var model = Path.Combine(directory, backend == SpeechRecognitionBackend.IvritAi ? "ivrit-large-v3-turbo-q8_0.bin" : language != DictationLanguage.English ? "ggml-base.bin" : "ggml-base.en.bin");
         if (!File.Exists(model) || !File.Exists(Path.Combine(directory, LibraryFileName)))
             throw new InvalidOperationException($"The bundled Whisper engine or {languageName} model is missing. Reinstall the complete ClipSpeak package.");
         try

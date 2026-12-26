@@ -51,6 +51,7 @@ internal sealed partial class ConfigureForm : Form
             PlayTranscriptReadySound = currentSettings.PlayTranscriptReadySound,
             SaveDictationAudioForTroubleshooting = currentSettings.SaveDictationAudioForTroubleshooting,
             DictationBackend = currentSettings.DictationBackend,
+            HebrewDictationBackend = currentSettings.HebrewDictationBackend,
             DictationLanguage = currentSettings.DictationLanguage,
             DictationPillPosition = currentSettings.DictationPillPosition,
             KeepDictationPillVisibleWhenIdle = currentSettings.KeepDictationPillVisibleWhenIdle,
@@ -96,11 +97,10 @@ internal sealed partial class ConfigureForm : Form
         var highlightColorButton = new Button { Text = "Choose color...", AutoSize = true };
         highlightColorButton.Click += (_, _) => SelectHighlightColor();
         _dictationBackendBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
-        _dictationBackendBox.Items.AddRange(["Windows speech recognition", "Whisper.cpp (English / Hebrew, CPU)"]);
-        _dictationBackendBox.SelectedIndex = Settings.DictationBackend == SpeechRecognitionBackend.WhisperCpp ? 1 : 0;
         _dictationLanguageBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Dictation language" };
-        _dictationLanguageBox.Items.AddRange(["English", "Hebrew"]);
-        _dictationLanguageBox.SelectedIndex = Settings.DictationLanguage == DictationLanguage.Hebrew ? 1 : 0;
+        _dictationLanguageBox.Items.AddRange(["English", "Hebrew", "Auto (English / Hebrew)"]);
+        _dictationLanguageBox.SelectedIndex = Enum.IsDefined(Settings.DictationLanguage) ? (int)Settings.DictationLanguage : 0;
+        InitializeDictationEngines();
         _dictationModeBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
         _dictationModeBox.Items.AddRange([
             "Clipboard at end", "Live pill preview + clipboard at end",
@@ -130,10 +130,10 @@ internal sealed partial class ConfigureForm : Form
 
     private void SaveSettings()
     {
-        if (_dictationLanguageBox.SelectedIndex == 1 && _dictationBackendBox.SelectedIndex != 1)
+        if (_dictationBackendBox.SelectedIndex < 0)
         {
             SelectSettingsPage("Dictation");
-            MessageBox.Show(this, "Hebrew dictation requires Whisper.cpp. Choose Whisper.cpp or select English.", "ClipSpeak", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, "Choose a valid dictation engine for the selected language.", "ClipSpeak", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             DialogResult = DialogResult.None;
             return;
         }
@@ -185,8 +185,9 @@ internal sealed partial class ConfigureForm : Form
             PlayDictationStartSound = _dictationStartSoundCheckBox.Checked,
             PlayTranscriptReadySound = _transcriptReadySoundCheckBox.Checked,
             SaveDictationAudioForTroubleshooting = _saveDictationAudioCheckBox.Checked,
-            DictationBackend = _dictationBackendBox.SelectedIndex == 1 ? SpeechRecognitionBackend.WhisperCpp : SpeechRecognitionBackend.Windows,
-            DictationLanguage = _dictationLanguageBox.SelectedIndex == 1 ? DictationLanguage.Hebrew : DictationLanguage.English,
+            DictationBackend = Settings.DictationBackend,
+            HebrewDictationBackend = Settings.HebrewDictationBackend,
+            DictationLanguage = (DictationLanguage)_dictationLanguageBox.SelectedIndex,
             DictationPillPosition = Settings.DictationPillPosition,
             KeepDictationPillVisibleWhenIdle = _keepPillVisibleCheckBox.Checked,
             DictationMode = (DictationMode)_dictationModeBox.SelectedIndex

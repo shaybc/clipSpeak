@@ -272,7 +272,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
             }
             _dictation.PlayStartSound = _settings.PlayDictationStartSound;
             _dictation.SaveDiagnosticAudio = _settings.SaveDictationAudioForTroubleshooting;
-            _dictation.Backend = _settings.DictationBackend;
+            _dictation.Backend = _settings.GetDictationBackend(_settings.DictationLanguage);
             _dictation.Language = _settings.DictationLanguage;
             _dictation.Streaming = streaming;
             _dictation.FinalizedChunkHandler = mode == DictationMode.LiveFocusedApplication
@@ -412,6 +412,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         else if (status.StartsWith("Listening", StringComparison.Ordinal)) _dictationPill.ShowStatus(DictationPillState.Listening);
         else if (status == "Finishing dictation") _dictationPill.ShowStatus(DictationPillState.Transcribing);
         else if (status == "Copying dictation") _dictationPill.ShowStatus(DictationPillState.Copying);
+        _dictationPill.LanguageSwitchingEnabled = !_configurationOpen && (!_dictating || _dictationPill.State == DictationPillState.Listening);
         if (_dictationMenuItem is not null)
         {
             var listening = status.StartsWith("Listening", StringComparison.Ordinal);

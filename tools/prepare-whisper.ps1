@@ -54,4 +54,5 @@ foreach ($variant in @('baseline', 'avx2')) {
 }
 Copy-Item -LiteralPath (Join-Path $source 'LICENSE') -Destination (Join-Path $assets 'whisper.cpp-LICENSE.txt') -Force
 Copy-Item -LiteralPath (Join-Path $source 'LICENSE') -Destination (Join-Path $assets 'ggml-LICENSE.txt') -Force
-Write-Host 'Verified English and multilingual Hebrew models and CPU runtimes are ready for offline packaging.'
+& (Join-Path $PSScriptRoot 'prepare-ivrit-ai.ps1')
+Write-Host 'Verified English, multilingual Hebrew, and ivrit.ai Hebrew models and CPU runtimes are ready for offline packaging.'

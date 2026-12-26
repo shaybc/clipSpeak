@@ -6,7 +6,7 @@ namespace ClipSpeak;
 /// <summary>A non-activating pill with idle microphone and recording stop controls.</summary>
 internal sealed partial class DictationPillForm : Form
 {
-    private const string DictationAccessibleDescription = "Dictation progress. Drag the pill to move it. Click EN or HE while idle to choose the dictation language. Click the idle microphone to start; during recording, click the square to stop or the X to cancel. Click the idle speaker to read selected text. The dictation shortcut also starts and stops recording.";
+    private const string DictationAccessibleDescription = "Dictation progress. Drag the pill to move it. Click Auto, EN, or HE while idle or listening to choose the dictation language for unfinalized speech. Auto detects English and Hebrew. Click the idle microphone to start; during recording, click the square to stop or the X to cancel. Click the idle speaker to read selected text. The dictation shortcut also starts and stops recording.";
     private AppThemePalette _palette = AppThemePalette.For(AppTheme.Dark);
     private readonly System.Windows.Forms.Timer _animation = new() { Interval = 40 };
     private readonly Font _labelFont = new("Segoe UI", 9.5f);
@@ -22,6 +22,7 @@ internal sealed partial class DictationPillForm : Form
     private bool _keepVisibleWhenIdle;
     private readonly DictationPreviewBox _preview = new();
     private bool _previewEnabled;
+    private DictationLanguage _transcriptLanguage;
 
     /// <summary>Requests a manual copy without changing the selected dictation delivery mode.</summary>
     public event Action<string>? CopyTranscriptRequested;
@@ -59,7 +60,11 @@ internal sealed partial class DictationPillForm : Form
     /// <summary>Sets transcript direction for the next recording, including held recovery text.</summary>
     public DictationLanguage TranscriptLanguage
     {
-        set => _preview.RightToLeft = value == DictationLanguage.Hebrew ? RightToLeft.Yes : RightToLeft.No;
+        set
+        {
+            _transcriptLanguage = value;
+            _preview.RightToLeft = value == DictationLanguage.Hebrew ? RightToLeft.Yes : RightToLeft.No;
+        }
     }
 
     /// <summary>Enables a maximum-five-row preview for streaming sessions.</summary>
@@ -81,6 +86,11 @@ internal sealed partial class DictationPillForm : Form
     public void UpdateTranscript(DictationTranscriptUpdate update)
     {
         _previewEnabled = true;
+        if (_transcriptLanguage == DictationLanguage.Auto)
+        {
+            var firstLetter = update.Text.FirstOrDefault(char.IsLetter);
+            _preview.RightToLeft = firstLetter is >= '\u0590' and <= '\u05FF' ? RightToLeft.Yes : RightToLeft.No;
+        }
         _preview.UpdateTranscript(update);
         UpdatePreviewLayout();
         Invalidate();

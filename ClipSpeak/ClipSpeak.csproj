@@ -7,9 +7,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>ClipSpeak</AssemblyName>
     <RootNamespace>ClipSpeak</RootNamespace>
-    <Version>2.13.0</Version>
-    <FileVersion>2.13.0.0</FileVersion>
-    <AssemblyVersion>2.13.0.0</AssemblyVersion>
+    <Version>2.14.0</Version>
+    <FileVersion>2.14.0.0</FileVersion>
+    <AssemblyVersion>2.14.0.0</AssemblyVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\ClipSpeak.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
@@ -24,8 +24,10 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="Whisper\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="IvritAi\README.md;IvritAi\licenses\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
   <Target Name="RequireBundledWhisper" BeforeTargets="Publish">
     <Error Condition="!Exists('Whisper\ClipSpeak.Whisper.dll') Or !Exists('Whisper\ClipSpeak.Whisper.Avx2.dll') Or !Exists('Whisper\ggml-base.en.bin') Or !Exists('Whisper\ggml-base.bin')" Text="Run tools\prepare-whisper.ps1 before publishing; the offline installer requires the Whisper runtimes and both language models." />
+    <Error Condition="!Exists('Whisper\ivrit-large-v3-turbo-q8_0.bin')" Text="Run tools\prepare-ivrit-ai.ps1 before publishing; the offline installer requires the bundled ivrit.ai Hebrew model." />
   </Target>
 </Project>

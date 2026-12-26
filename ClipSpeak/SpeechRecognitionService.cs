@@ -13,6 +13,7 @@ internal sealed class SpeechRecognitionService : IDisposable
     private CancellationTokenSource? _sessionCancellation;
     private bool _disposed;
     private volatile bool _saveDiagnosticAudio;
+    private volatile DictationRecognitionSession? _recognitionSession;
 
     /// <summary>Signals UI state changes; callbacks are raised on the calling UI thread.</summary>
     public event Action<string>? StateChanged;
@@ -37,10 +38,10 @@ internal sealed class SpeechRecognitionService : IDisposable
     /// <summary>Gets whether a session is preparing, listening, or finishing.</summary>
     public bool IsActive => _stop is not null;
 
-    /// <summary>Selects the local engine for the next recording; active sessions keep their engine.</summary>
+    /// <summary>Selects the initial local engine; the pill can change unfinalized audio while listening.</summary>
     public SpeechRecognitionBackend Backend { get; set; } = SpeechRecognitionBackend.WhisperCpp;
 
-    /// <summary>Selects the spoken language for the next recording; active sessions keep their language.</summary>
+    /// <summary>Selects the initial spoken language; the pill can change it while listening.</summary>
     public DictationLanguage Language { get; set; } = DictationLanguage.English;
 
     /// <summary>Gets this session's diagnostic save outcome, or null when saving was disabled.</summary>
@@ -61,6 +62,15 @@ internal sealed class SpeechRecognitionService : IDisposable
 
     /// <summary>Discards active capture and cancels any remaining transcription.</summary>
     public void Cancel() => _sessionCancellation?.Cancel();
+
+    /// <summary>Changes the language of unfinalized audio while capture is still running.</summary>
+    public bool TryChangeLanguage(DictationLanguage language, SpeechRecognitionBackend backend)
+    {
+        var session = _recognitionSession;
+        if (_disposed || !Enum.IsDefined(language) || !Enum.IsDefined(backend) || _stop is null || _stop.Task.IsCompleted || session is null) return false;
+        session.ChangeLanguage(language, backend);
+        return true;
+    }
 
     /// <summary>Runs one offline session, returning only finalized text; errors preserve the clipboard.</summary>
     public async Task<string> ListenAsync()
@@ -84,11 +94,8 @@ internal sealed class SpeechRecognitionService : IDisposable
             {
                 var token = sessionCancellation.Token;
                 if (!Enum.IsDefined(language)) throw new InvalidOperationException("Choose a valid dictation language in Configure.");
-                if (backend == SpeechRecognitionBackend.Windows && language != DictationLanguage.English)
-                    throw new InvalidOperationException("Hebrew dictation requires Whisper.cpp. Select it in Configure.");
-                using var engine = backend == SpeechRecognitionBackend.Windows ? OpenWindowsRecognizer() : null;
-                using var whisper = backend == SpeechRecognitionBackend.WhisperCpp ? new WhisperSpeechRecognizer(language) : null;
-                if (engine is null && whisper is null) throw new InvalidOperationException("Choose a valid dictation engine in Configure.");
+                using var recognition = new DictationRecognitionSession(language, backend, OpenWindowsRecognizer, RecognizeAsync);
+                _recognitionSession = recognition;
                 using var capture = new MicrophoneCapture();
                 token.ThrowIfCancellationRequested();
                 if (playStartSound) DictationSounds.PlayStart();
@@ -96,7 +103,7 @@ internal sealed class SpeechRecognitionService : IDisposable
                 using var liveCancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
                 var live = streaming ? new StreamingTranscriptionSession() : null;
                 Task<string> RecognizeChunk(MemoryStream chunk, CancellationToken cancellation) =>
-                    whisper is not null ? Task.FromResult(whisper.Recognize(chunk, cancellation)) : RecognizeAsync(engine!, chunk, cancellation);
+                    recognition.RecognizeAsync(chunk, cancellation);
                 var liveTask = live is null ? null : Task.Run(() => live.RunAsync(capture.Snapshot, RecognizeChunk,
                     update => PostPreview(update, sessionId),
                     chunk => chunkHandler is null ? Task.CompletedTask : DeliverChunkAsync(chunkHandler, chunk, sessionId, liveCancellation.Token),
@@ -104,7 +111,7 @@ internal sealed class SpeechRecognitionService : IDisposable
                 try
                 {
                     var started = Environment.TickCount64;
-                    PostState($"Listening ({engine?.RecognizerInfo.Culture.Name ?? (language == DictationLanguage.Hebrew ? "Whisper Hebrew" : "Whisper English")})");
+                    PostState($"Listening ({recognition.Description})");
                     bool? previousActivity = null;
                     while (!stop.Task.IsCompleted)
                     {
@@ -140,7 +147,7 @@ internal sealed class SpeechRecognitionService : IDisposable
                     if (live is not null)
                     {
                         live.Complete(audio.ToArray());
-                        return await liveTask!.WaitAsync(backend == SpeechRecognitionBackend.Windows ? TimeSpan.FromMinutes(1) : TimeSpan.FromMinutes(5), token);
+                        return await liveTask!.WaitAsync(recognition.CompletionTimeout, token);
                     }
                     return await RecognizeChunk(audio, token);
                 }
@@ -157,6 +164,7 @@ internal sealed class SpeechRecognitionService : IDisposable
         finally
         {
             _sessionCancellation = null;
+            _recognitionSession = null;
             _stop = null;
         }
     }
@@ -190,15 +198,17 @@ internal sealed class SpeechRecognitionService : IDisposable
         return completed.Task.WaitAsync(token);
     }
 
-    private static SpeechRecognitionEngine OpenWindowsRecognizer()
+    private static SpeechRecognitionEngine OpenWindowsRecognizer(DictationLanguage language)
     {
+        var languageCode = language == DictationLanguage.Hebrew ? "he" : "en";
+        var languageName = language == DictationLanguage.Hebrew ? "Hebrew" : "English";
         var english = SpeechRecognitionEngine.InstalledRecognizers()
-            .Where(info => info.Culture.TwoLetterISOLanguageName == "en")
+            .Where(info => info.Culture.TwoLetterISOLanguageName == languageCode)
             .OrderByDescending(info => info.Culture.Name == CultureInfo.CurrentUICulture.Name)
             .ThenByDescending(info => info.Culture.Name == "en-US")
             .ThenBy(info => info.Id, StringComparer.Ordinal)
             .FirstOrDefault();
-        if (english is null) throw new InvalidOperationException("Install an English Windows desktop speech recognizer before using offline dictation. Text-to-speech voices alone are insufficient.");
+        if (english is null) throw new InvalidOperationException($"Install a {languageName} Windows desktop speech recognizer before using Windows dictation, or choose a bundled model in Configure. Text-to-speech voices alone are insufficient.");
         var engine = new SpeechRecognitionEngine(english);
         try
         {

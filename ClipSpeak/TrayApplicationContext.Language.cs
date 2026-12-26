@@ -8,27 +8,23 @@ internal sealed partial class TrayApplicationContext
     private void SynchronizeDictationLanguage()
     {
         _dictationPill.SelectedDictationLanguage = _settings.DictationLanguage;
-        _dictationPill.HebrewDictationAvailable = _settings.DictationBackend == SpeechRecognitionBackend.WhisperCpp;
-        _dictationPill.LanguageSwitchingEnabled = !_dictating && !_configurationOpen;
+        _dictationPill.HebrewDictationAvailable = true;
+        _dictationPill.LanguageSwitchingEnabled = !_configurationOpen && (!_dictating || _dictationPill.State == DictationPillState.Listening);
     }
 
     private void ToggleDictationLanguage() => ChangeDictationLanguage(
-        _settings.DictationLanguage == DictationLanguage.Hebrew ? DictationLanguage.English : DictationLanguage.Hebrew);
+        _settings.DictationLanguage == DictationLanguage.Auto ? DictationLanguage.English :
+        _settings.DictationLanguage == DictationLanguage.English ? DictationLanguage.Hebrew : DictationLanguage.Auto);
 
     private void ChangeDictationLanguage(DictationLanguage language)
     {
         if (_exiting || _configurationOpen) return;
-        if (_dictating)
+        if (_dictating && _dictationPill.State != DictationPillState.Listening)
         {
-            ShowBalloon("Dictation language", "Finish the current dictation session before switching languages.");
+            ShowBalloon("Dictation language", "Language selection is available while idle or listening.");
             return;
         }
         if (!Enum.IsDefined(language)) return;
-        if (language == DictationLanguage.Hebrew && _settings.DictationBackend != SpeechRecognitionBackend.WhisperCpp)
-        {
-            ShowBalloon("Hebrew dictation", "Choose Whisper.cpp in Configure to use Hebrew dictation.");
-            return;
-        }
         if (language == _settings.DictationLanguage) return;
         var previous = _settings.DictationLanguage;
         _settings.DictationLanguage = language;
@@ -39,8 +35,20 @@ internal sealed partial class TrayApplicationContext
             ShowBalloon("Could not save dictation language", "The previous language is still selected. Check access to the ClipSpeak settings folder.");
             return;
         }
+        if (_dictating)
+        {
+            if (!_dictation.TryChangeLanguage(language, _settings.GetDictationBackend(language)))
+            {
+                _settings.DictationLanguage = previous;
+                try { _settings.Save(); } catch { /* Keep the stop/finalization boundary authoritative if persistence fails. */ }
+                ShowBalloon("Dictation language", "Recording has stopped. Choose the language for the next recording when dictation finishes.");
+                return;
+            }
+            _dictationPill.TranscriptLanguage = language;
+        }
         SynchronizeDictationLanguage();
-        ShowBalloon("Dictation language", language == DictationLanguage.Hebrew ? "Hebrew selected for the next recording." : "English selected for the next recording.");
+        var name = language == DictationLanguage.Auto ? "Auto (English / Hebrew)" : language == DictationLanguage.Hebrew ? "Hebrew" : "English";
+        ShowBalloon("Dictation language", $"{name} selected {(_dictating ? "for unfinalized speech" : "for the next recording")}.");
     }
 
     private void RegisterDictationLanguageHotkey(List<string> errors)

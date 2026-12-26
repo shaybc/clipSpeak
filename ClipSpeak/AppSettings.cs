@@ -27,10 +27,16 @@ internal sealed class AppSettings
     public bool PlayTranscriptReadySound { get; set; } = true;
     public bool SaveDictationAudioForTroubleshooting { get; set; }
     public SpeechRecognitionBackend DictationBackend { get; set; } = SpeechRecognitionBackend.WhisperCpp;
-    public DictationLanguage DictationLanguage { get; set; } = DictationLanguage.English;
+    public SpeechRecognitionBackend HebrewDictationBackend { get; set; } = SpeechRecognitionBackend.IvritAi;
+    public DictationLanguage DictationLanguage { get; set; } = DictationLanguage.Auto;
     public System.Drawing.Point? DictationPillPosition { get; set; }
     public bool KeepDictationPillVisibleWhenIdle { get; set; }
     public DictationMode DictationMode { get; set; } = DictationMode.ClipboardAtEnd;
+
+    /// <summary>Gets a language's saved engine, or multilingual Whisper for Auto; the original setting remains the English choice.</summary>
+    public SpeechRecognitionBackend GetDictationBackend(DictationLanguage language) =>
+        language == DictationLanguage.Auto ? SpeechRecognitionBackend.WhisperCpp :
+        language == DictationLanguage.Hebrew ? HebrewDictationBackend : DictationBackend;
 
     public static string SettingsDirectory =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ClipSpeak");

@@ -25,9 +25,9 @@ extern "C" __declspec(dllexport) whisper_context * __cdecl clipspeak_whisper_cre
 
 // Rejects unsupported language/model pairs before microphone capture begins.
 extern "C" __declspec(dllexport) whisper_context * __cdecl clipspeak_whisper_create_for_language(const wchar_t * path, const char * language) {
-    if (!language || (strcmp(language, "en") != 0 && strcmp(language, "he") != 0)) return nullptr;
+    if (!language || (strcmp(language, "en") != 0 && strcmp(language, "he") != 0 && strcmp(language, "auto") != 0)) return nullptr;
     auto context = clipspeak_whisper_create(path);
-    if (context && strcmp(language, "he") == 0 && !whisper_is_multilingual(context)) {
+    if (context && strcmp(language, "en") != 0 && !whisper_is_multilingual(context)) {
         whisper_free(context);
         return nullptr;
     }
@@ -36,8 +36,8 @@ extern "C" __declspec(dllexport) whisper_context * __cdecl clipspeak_whisper_cre
 
 extern "C" __declspec(dllexport) int __cdecl clipspeak_whisper_transcribe_language(whisper_context * context, const float * samples, int count, int threads, abort_callback abort, const char * language) {
     try {
-        if (!context || !language || (strcmp(language, "en") != 0 && strcmp(language, "he") != 0)) return -1;
-        if (strcmp(language, "he") == 0 && !whisper_is_multilingual(context)) return -1;
+        if (!context || !language || (strcmp(language, "en") != 0 && strcmp(language, "he") != 0 && strcmp(language, "auto") != 0)) return -1;
+        if (strcmp(language, "en") != 0 && !whisper_is_multilingual(context)) return -1;
         auto parameters = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
         parameters.n_threads = threads;
         parameters.language = language;

@@ -5,5 +5,6 @@ namespace ClipSpeak;
 internal enum SpeechRecognitionBackend
 {
     Windows = 0,
-    WhisperCpp = 1
+    WhisperCpp = 1,
+    IvritAi = 2
 }
