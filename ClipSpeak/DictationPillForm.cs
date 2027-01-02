@@ -6,7 +6,7 @@ namespace ClipSpeak;
 /// <summary>A non-activating pill with idle microphone and recording stop controls.</summary>
 internal sealed partial class DictationPillForm : Form
 {
-    private const string DictationAccessibleDescription = "Dictation progress. Drag the pill to move it. Click Auto, EN, or HE while idle or listening to choose the dictation language for unfinalized speech. Auto detects English and Hebrew. Click the idle microphone to start; during recording, click the square to stop or the X to cancel. Click the idle speaker to read selected text. The dictation shortcut also starts and stops recording.";
+    private const string DictationAccessibleDescription = "Dictation progress. Drag the pill to move it. Click Auto, EN, or HE while idle or listening to choose the dictation language for unfinalized speech. Auto detects English and Hebrew. Click the idle microphone to start; during recording, click the square to stop or the X to cancel. During transcription, click the X to cancel processing. Click the idle speaker to read selected text. The dictation shortcut also starts and stops recording.";
     private AppThemePalette _palette = AppThemePalette.For(AppTheme.Dark);
     private readonly System.Windows.Forms.Timer _animation = new() { Interval = 40 };
     private readonly Font _labelFont = new("Segoe UI", 9.5f);
@@ -100,7 +100,7 @@ internal sealed partial class DictationPillForm : Form
     {
         var expanded = _previewEnabled && State != DictationPillState.Idle && !IsPlayback;
         _preview.Visible = expanded;
-        ClientSize = new Size(Pixels(expanded ? 420 : IsPlayback ? 418 : 312), Pixels(46) + (expanded ? _labelFont.Height * 5 + Pixels(14) : 0));
+        ClientSize = new Size(Pixels(expanded ? 420 : IsPlayback ? 418 : HasDictationTimer ? 376 : 312), Pixels(46) + (expanded ? _labelFont.Height * 5 + Pixels(14) : 0));
         _preview.Bounds = new Rectangle(Pixels(14), Pixels(48), ClientSize.Width - Pixels(28), _labelFont.Height * 5);
         if (Visible) Location = KeepVisible(Location);
     }
@@ -108,7 +108,7 @@ internal sealed partial class DictationPillForm : Form
     /// <summary>Raised when the visible recording stop control is clicked.</summary>
     public event EventHandler? StopRequested;
 
-    /// <summary>Raised when the recording should be discarded without final transcription.</summary>
+    /// <summary>Raised when the recording or pending transcription should be discarded.</summary>
     public event EventHandler? CancelRequested;
 
     /// <summary>Raised when the idle microphone control is clicked.</summary>
@@ -200,6 +200,7 @@ internal sealed partial class DictationPillForm : Form
     /// <summary>Shows a lifecycle stage; completion notices dismiss after four seconds.</summary>
     public void ShowStatus(DictationPillState state)
     {
+        UpdateDictationTimer(state);
         State = state;
         if (state != DictationPillState.Idle) _dictationLanguageMenu?.Close();
         if (!IsPlayback)
@@ -254,6 +255,8 @@ internal sealed partial class DictationPillForm : Form
     private Rectangle SpeakerBounds => new(ClientSize.Width - Pixels(76), Pixels(7), Pixels(32), Pixels(32));
 
     private Rectangle CancelBounds => new(ClientSize.Width - Pixels(76), Pixels(7), Pixels(32), Pixels(32));
+
+    private bool CanCancelDictation => State is DictationPillState.Listening or DictationPillState.Transcribing;
 
     private Rectangle StopBounds => new(ClientSize.Width - Pixels(40), Pixels(7), Pixels(32), Pixels(32));
 
@@ -359,7 +362,7 @@ internal sealed partial class DictationPillForm : Form
                 graphics.DrawEllipse(marker, Pixels(31), middle + Pixels(6), Pixels(2), Pixels(2));
             }
         }
-        if (CanDismissPreview || State == DictationPillState.Listening)
+        if (CanDismissPreview || CanCancelDictation)
         {
             var close = CanDismissPreview ? StopBounds : CancelBounds;
             var centre = close.Left + close.Width / 2;
@@ -367,8 +370,10 @@ internal sealed partial class DictationPillForm : Form
             graphics.DrawLine(cross, centre - Pixels(4), middle - Pixels(4), centre + Pixels(4), middle + Pixels(4));
             graphics.DrawLine(cross, centre - Pixels(4), middle + Pixels(4), centre + Pixels(4), middle - Pixels(4));
         }
+        if (HasDictationTimer) DrawDictationTimer(graphics);
         if (HasDictationLanguageIndicator) DrawDictationLanguage(graphics);
-        var textWidth = HasDictationLanguageIndicator ? DictationLanguageBounds.Left - Pixels(68)
+        var textWidth = HasDictationTimer ? DictationTimerBounds.Left - Pixels(68)
+            : HasDictationLanguageIndicator ? DictationLanguageBounds.Left - Pixels(68)
             : ClientSize.Width - Pixels(CanDismissPreview ? 104 : 78);
         TextRenderer.DrawText(graphics, Caption, _labelFont, new Rectangle(Pixels(64), 0, textWidth, Pixels(46)), _palette.Foreground, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
     }
@@ -396,9 +401,9 @@ internal sealed partial class DictationPillForm : Form
         if (UpdateDictationLanguageCursor(e.Location)) return;
         var readSelection = State == DictationPillState.Idle && SpeakerBounds.Contains(e.Location);
         var action = (CanDismissPreview || State is DictationPillState.Idle or DictationPillState.Listening) && StopBounds.Contains(e.Location);
-        var cancel = State == DictationPillState.Listening && CancelBounds.Contains(e.Location);
+        var cancel = CanCancelDictation && CancelBounds.Contains(e.Location);
         Cursor = action || readSelection || cancel ? Cursors.Hand : Cursors.SizeAll;
-        _toolTip.SetToolTip(this, cancel ? "Cancel recording" : readSelection ? "Read selected text" : action ? CanDismissPreview ? "Dismiss transcript" : State == DictationPillState.Idle ? "Start recording" : "Stop recording" : "Drag to move");
+        _toolTip.SetToolTip(this, cancel ? State == DictationPillState.Transcribing ? "Cancel transcription" : "Cancel recording" : readSelection ? "Read selected text" : action ? CanDismissPreview ? "Dismiss transcript" : State == DictationPillState.Idle ? "Start recording" : "Stop recording" : "Drag to move");
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
@@ -422,7 +427,7 @@ internal sealed partial class DictationPillForm : Form
             StartRequested?.Invoke(this, EventArgs.Empty);
             return;
         }
-        if (State == DictationPillState.Listening && CancelBounds.Contains(e.Location))
+        if (CanCancelDictation && CancelBounds.Contains(e.Location))
         {
             CancelRequested?.Invoke(this, EventArgs.Empty);
             return;

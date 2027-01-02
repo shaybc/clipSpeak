@@ -85,7 +85,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
         _dictationPill.ReadSelectionRequested += (_, _) => { if (!_exiting) ReadSelectedTextAloud(); };
         _dictationPill.CancelRequested += (_, _) =>
         {
-            if (_exiting || !_dictating || _dictationPill.State != DictationPillState.Listening) return;
+            if (_exiting || !_dictating || _dictationPill.State is not (DictationPillState.Listening or DictationPillState.Transcribing)) return;
             _dictationCanceled = true;
             _showDictationPreview = false;
             _dictation.Cancel();
@@ -279,7 +279,7 @@ internal sealed partial class TrayApplicationContext : ApplicationContext
                 ? async chunk => { await target!.TryWriteChunkAsync(chunk, _dictationShutdown.Token); }
                 : null;
             var text = await _dictation.ListenAsync();
-            if (_exiting) return;
+            if (_exiting || _dictationCanceled) return;
             if (string.IsNullOrWhiteSpace(text))
             {
                 _dictationPill.ShowStatus(DictationPillState.Empty);

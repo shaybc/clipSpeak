@@ -7,9 +7,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>ClipSpeak</AssemblyName>
     <RootNamespace>ClipSpeak</RootNamespace>
-    <Version>2.14.0</Version>
-    <FileVersion>2.14.0.0</FileVersion>
-    <AssemblyVersion>2.14.0.0</AssemblyVersion>
+    <Version>2.15.0</Version>
+    <FileVersion>2.15.0.0</FileVersion>
+    <AssemblyVersion>2.15.0.0</AssemblyVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\ClipSpeak.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
